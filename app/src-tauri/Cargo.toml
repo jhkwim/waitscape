@@ -26,7 +26,7 @@ updater = ["dep:tauri-plugin-updater"]
 terminal-jump = []
 
 [build-dependencies]
-tauri-build = { version = "=2.7.4", features = [] }
+tauri-build = { version = "=2.7.6", features = [] }
 serde_json.workspace = true
 
 [dependencies]
@@ -36,7 +36,7 @@ serde_json.workspace = true
 # 파일 로그 시각(applog.rs, 로컬 시각). wr-core와 같은 워크스페이스 의존성
 chrono.workspace = true
 tauri = { version = "=2.12.5", features = ["tray-icon", "image-png", "macos-private-api"] }
-tauri-plugin-notification = "=2.8.0"
+tauri-plugin-notification = "=2.8.1"
 tauri-plugin-autostart = "=2.7.0"
 tauri-plugin-dialog = "=2.8.4"
 tauri-plugin-single-instance = "=2.5.5"
@@ -45,11 +45,11 @@ tauri-plugin-global-shortcut = "=2.4.1"
 # zip 기능(윈도우 .zip 업데이트 묶음)은 끈다 — 우리는 NSIS .exe·.msi로 업데이트하고, 켜 두면 취약한 zip 4.x가 따라온다(#47)
 tauri-plugin-updater = { version = "=2.14.1", optional = true, default-features = false, features = ["rustls-tls", "system-proxy"] }
 notify = { version = "=8.2.1", default-features = false, features = ["macos_fsevent"] }
-zip = { version = "=9.4.1", default-features = false, features = ["deflate"] }
+zip = { version = "=9.8.1", default-features = false, features = ["deflate"] }
 sha2 = "0.11"
 # MCP 연결: Codex config.toml을 주석·순서를 보존하며 고친다 (이미 tauri 의존성 트리에 있는 버전)
 toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
 
 # 누를 수 있는 업데이트 알림(backend::os_notify_click, #92). 알림 플러그인이 이미 쓰는 같은 버전 — 의존성 트리는 그대로
 [target.'cfg(any(target_os = "macos", windows))'.dependencies]
-notify-rust = { version = "=4.18.2", default-features = false }
+notify-rust = { version = "=4.19.0", default-features = false }
