@@ -65,6 +65,7 @@ const CH = [
   meta: { er: 5, xl: 4, xr: 10, neck: 9, n0: 3, n1: 12, hat: 1, h0: 2, h1: 13 }, hands: { w: 16, c: "#f2d6b0" } },
 ];
 const BYID = {}; CH.forEach(c => (BYID[c.id] = c));
+BYID.panda.hc = "W";   // 🐼 웃는 눈 ^^은 검은 눈 무늬 위라 흰색으로(LIFE)
 const SP = CH.map(c => c.id);
 const BOSS = Object.assign({}, CH[0], { id: "boss", pal: { F: "#b87a4a", L: "#ffe7c4", B: "#34457f", A: "#ffd23f", T: "#e85050" } });
 BYID.boss = BOSS;
@@ -107,6 +108,35 @@ const GA_ACC = {
   /* 선글라스: 렌즈 안에 눈동자 P를 한 칸 남김 — 정전 때 눈빛(pwEyes는 P 자리)이 렌즈 안에서 반짝 */
   sun: { s: "f", pal: { 5: "#1f1f2e", 6: "#8a9ad8" }, pts: m => [...[m.xl, m.xr].flatMap(x => [...gaRow(m.er, x - 1, x + 2, "5"), ...gaRow(m.er + 1, x - 1, x + 2, "5"), [m.er, x, "6"], [m.er, x + 1, "P"]]), ...gaRow(m.er, m.xl + 3, m.xr - 2, "5")] },
 };
+/* 💗 생명감(LIFE, 2라운드): 가만히 있어도 살아 있게 — 직원마다 다른 박자의 눈 깜빡임 · 동물별 버릇 · 상태별 표정.
+   - 깜빡임: 예전엔 모든 직원이 같은 순간(T % 3.7) 깜빡였음 → 직원마다 주기 3.1~5.3초·위상이 다르고, 세 번에 한 번은 두 번 깜빡 · 🐱 고양이는 네 번에 한 번 느린 깜빡(눈키스)
+   - 버릇(LIFE_Q, 9~15초마다 0.6초): 🐹🦔 코 킁킁 · 🐱🦊🐼🦫🦦🦉 귀 쫑긋 · 🐧 날개 파닥 · 🐙 몸이 잠깐 분홍 · 🤖 안테나 반짝
+   - 표정(mkGrid eyes): 일할 때 가끔 집중 실눈 + 혀 빼꼼 · 완료면 웃는 눈 ^^ + 볼 발그레 · 질문하러 오면 초롱초롱 · 오래 기다리거나 멈춤이면 땀방울 · 사장님은 칭찬·감사 때 ^^
+   - 움직임 줄이기·회의 모드·🙈 눈치 모드(anim 꺼짐)면 시간으로 바뀌는 건 모두 멈춤(완료 ^^ 같은 상태 표정만 정지 그림으로). 그림은 sprite 캐시(포즈 JSON)라 프레임마다 새로 그리지 않음 */
+const LIFE_Q = {
+  ham: { p: [[8, 7, "L"], [8, 8, "L"], [7, 7, "N"], [7, 8, "N"]] }, hog: { p: [[7, 7, "L"], [7, 8, "L"], [6, 7, "N"], [6, 8, "N"]] },   // 코가 한 칸 위로
+  cat: { p: [[0, 12, "."], [0, 13, "."]] }, panda: { p: [[0, 12, "."], [0, 13, "."]] }, bvr: { p: [[0, 10, "."], [0, 11, "."]] }, otr: { p: [[0, 11, "."], [0, 12, "."]] },   // 오른쪽 귀 끝이 쏙
+  fox: { p: [[0, 13, "."], [0, 14, "."], [1, 13, "K"], [1, 14, "K"]] }, owl: { p: [[0, 13, "."], [0, 14, "."]] },
+  peng: { flap: 1 }, oct: { long: 1 }, bot: {},   // 🐧 한쪽 날개 파닥 · 🐙 1.4초 발그레
+};
+const LIFE = {
+  h: a => a.lh != null ? a.lh : (a.lh = fnv((a.sid || a.psid || "boss") + "|" + (a.bk || 0))),
+  blink(a, T) {   // 직원마다 다른 박자
+    const h = LIFE.h(a), per = 3.1 + (h % 23) / 10, t = T + (h >>> 8) % 97 / 10, cyc = Math.floor(t / per), u = t - cyc * per;
+    if (a.ch.id === "cat" && (cyc + h) % 4 === 0) return u < .5;   // 🐱 느린 깜빡
+    return u < .13 || ((cyc + (h >>> 4)) % 3 === 0 && u > .25 && u < .37);   // 가끔 두 번
+  },
+  quirk(a, T) {   // 0 = 없음 · 1 = 버릇 그림 켬 · "flap" = 🐧 팔 올림
+    const L = LIFE_Q[a.ch.id]; if (!L) return 0;
+    const h = LIFE.h(a), per = 9 + (h >>> 3) % 7, u = (T + (h >>> 11) % 53) % per;
+    if (L.long) return u < 1.4 ? 1 : 0;
+    if (u >= .6) return 0;
+    const on = Math.floor(u / .15) % 2 === 0;
+    return on ? (L.flap ? "flap" : 1) : 0;   // 0.15초 켜고 끄기 두 번(쫑긋쫑긋)
+  },
+  focus(a, T) { const h = LIFE.h(a), per = 17 + (h >>> 5) % 8; return (T + (h >>> 13) % 61) % per < 2.6; },   // 일하다 집중(2.6초)
+  happy(a, T) { const h = LIFE.h(a); return (T + (h >>> 7) % 7) % 6 < 2.4; },   // 완료: 6초 중 2.4초 ^^
+};
 const PAD = 6, PL = 6, S = 4, SB = 3;
 function lighten(h, k) { const n = parseInt(h.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255, f = v => Math.round(v + (255 - v) * k); return "#" + [f(r), f(g), f(b)].map(v => v.toString(16).padStart(2, "0")).join(""); }
 function palOf(ch, o) {
@@ -117,6 +147,9 @@ function palOf(ch, o) {
   if (o.specs) p.V = "#2e2040";   // 📋 퇴근 일보: 사장님 발표용 안경(프로바이더 소품 아님)
   if (o.aloha) { if (ALOHA[ch.id]) p.B = ALOHA[ch.id]; p.H = "#fff3a0"; p.h = "#ff5a8a"; }   // 🌺 꽃 H(노랑) · h(분홍)
   [o.ac, o.af].forEach(id => { if (GA_ACC[id]) Object.assign(p, GA_ACC[id].pal); });   // 🎰 액세서리 색(숫자 키)
+  p.d = "#5aa8ff"; p.e = "#dff4ff";   // 💧 땀방울(LIFE)
+  if (o.q && ch.id === "oct") p.F = "#d888dc";   // 🐙 문어 발그레(몸 색이 잠깐 분홍으로)
+  if (o.q && ch.id === "bot") p.A = "#fff6a0";   // 🤖 안테나 반짝
   if (o.baby) { for (const k in p) if (!"OPQWZ".includes(k) && !(ch.tint === k)) p[k] = lighten(p[k], .3); p.G = "#5fcf6a"; }
   if (o.sil) { for (const k in p) p[k] = "#3d3358"; p.O = "#241c3a"; }
   return p;
@@ -135,6 +168,13 @@ function mkGrid(ch, o) {
     g.forEach(r => r.forEach((c, i) => { if (c === "P") r[i] = cl; }));
     const er = ch.meta.er; [ch.meta.xl, ch.meta.xr].forEach(x => { set(er, x, cl); set(er, x + 1, cl); });
   }
+  /* 💗 생명감(LIFE): h = 웃는 눈 ^^(완료·감사) · f = 집중 실눈(일하다 가끔) · t = 초롱초롱(질문하러 와서 부탁) — 눈 2×2(P W / Q Q) 자리만 바꿈 */
+  const m = ch.meta, lid = ch.closed || "L";
+  if (o.eyes === "h") [m.xl, m.xr].forEach(x => { const hc = ch.hc || "P"; set(m.er, x, hc); set(m.er, x + 1, hc); set(m.er + 1, x, lid); set(m.er + 1, x + 1, lid); set(m.er + 1, x - 1, hc); set(m.er + 1, x + 2, hc); });
+  if (o.eyes === "f") [m.xl, m.xr].forEach((x, r) => { const hc = ch.hc || "P"; set(m.er, x, lid); set(m.er, x + 1, lid); set(m.er - 1, x, hc); set(m.er - 1, x + 1, hc); set(m.er - 2, r ? x + 2 : x - 1, hc); });   // 실눈 + 바깥이 올라간 눈썹 \ /
+  if (o.eyes === "t") [m.xl, m.xr].forEach(x => { set(m.er + 1, x, "W"); set(m.er + 2, x, "e"); set(m.er + 2, x + 1, "e"); });   // 반짝 두 점 + 눈 밑 글썽
+  if (o.sw) [[0, 0, "d"], [1, -1, "d"], [1, 0, "d"], [2, -1, "e"], [2, 0, "d"]].forEach(([dy, dx, c]) => set(m.er - 3 + dy, m.h1 + 4 + dx, c));   // 땀방울(머리 오른쪽 위, 한 칸 띄움)
+  if (o.q && LIFE_Q[ch.id] && LIFE_Q[ch.id].p) LIFE_Q[ch.id].p.forEach(([y, x, c]) => set(y, x, c));   // 귀 쫑긋 · 코 킁킁
   if (o.mouth === "o") g.forEach(r => r.forEach((c, i) => { if (c === "M") r[i] = "Z"; }));
   const a = ch.arm, arm = side => { for (let k = 1; k <= 5; k++) { const t = k >= 4 ? a.h : a.s;
     for (let d = 0; d < (k >= 4 ? 3 : 2); d++) { const x = a.x - k + d - (k >= 4 ? 1 : 0); set(a.y - k, side ? 15 - x : x, t); } } };
@@ -159,7 +199,11 @@ function mkG(ch, o) {
   const ah = GA_ACC[o.ac] && GA_ACC[o.ac].s === "h" ? o.ac : null, af = GA_ACC[o.af] && GA_ACC[o.af].s === "f" ? o.af : null;   // 🎰 머리 · 얼굴 액세서리
   const pa = o.prov && PROV[o.prov] ? PROV[o.prov].acc : "";
   acc(g, ch, (ah && pa === "hat") || (af && pa === "glass") ? null : o.prov);   // 같은 자리 프로바이더 소품은 액세서리가 대신
-  if (o.specs && !af) acc(g, ch, "gemini");   // 안경 모양만 빌려 씀(색은 palOf의 V)
+  if (o.specs && !af) acc(g, ch, "gemini");
+  const gl = (pa === "glass" && !af) || o.specs, mt = ch.meta;   // 💗 안경 테가 ^^ 양 끝을 덮으면 다시 찍고, 볼 발그레는 테 아래 한 줄로
+  if (o.eyes === "h" && gl) [mt.xl, mt.xr].forEach(x => { set(mt.er + 1, x - 1, ch.hc || "P"); set(mt.er + 1, x + 2, ch.hc || "P"); });
+  if (o.bl) [mt.xl - 1, mt.xl, mt.xr + 1, mt.xr + 2].forEach(x => set(mt.er + (gl ? 3 : 2), x, "C"));   // 볼 발그레
+  if (o.tg) { let ty = -1, tx = -1; ch.rows.forEach((r, y) => [...r].forEach((c, i) => { if (c === "M" && (y > ty || (y === ty && i > tx))) { ty = y; tx = i; } })); if (ty >= 0) set(ty + 1, tx, "C"); }   // 💗 혀 빼꼼(입 오른쪽 아래 · 목도리 위에도 보이게 소품 다음에)   // 안경 모양만 빌려 씀(색은 palOf의 V)
   if (o.aloha) {   // 🌺 몸통 칸에 띄엄띄엄 꽃 · 몸통(B)이 없으면 목에 꽃 목걸이
     let hit = false; g.forEach((r, y) => r.forEach((c, x) => { if (c !== "B") return; hit = true; const q = (x * 2 + y * 3) % 7; if (q === 0) r[x] = "H"; else if (q === 3) r[x] = "h"; }));
     if (!hit) for (let x = ch.meta.n0; x <= ch.meta.n1; x++) set(ch.meta.neck, x, x % 2 ? "H" : "h");
@@ -174,7 +218,8 @@ function mkG(ch, o) {
   if (o.baby && ch.id !== "bot") {   // 아기: 정수리 새싹
     let y = 0; while (y < g.length && g[y][PL + 7] === "." && g[y][PL + 8] === ".") y++;
     const need = Math.max(0, 2 - y); for (let i = 0; i < need; i++) g.unshift(Array(g[0].length).fill(".")); y += need; g.pre = (g.pre || 0) + need;
-    g[y - 1][PL + 7] = "G"; g[y - 1][PL + 8] = "G"; g[y - 2][PL + 6] = "G"; g[y - 2][PL + 9] = "G";
+    const sw = o.sp ? 1 : 0;   // 🌱 새싹 살랑(LIFE): 잎이 한 칸 오른쪽으로
+    g[y - 1][PL + 7] = "G"; g[y - 1][PL + 8] = "G"; g[y - 2][PL + 6 + sw] = "G"; g[y - 2][PL + 9 + sw] = "G";
   }
   return g;
 }
@@ -204,6 +249,7 @@ function sprite(doc, ch, o, scale) {
 const NXP = {
   bag: { s: ["..KKKK..", "..K..K..", "KKKKKKKK", "KBBBBBBK", "KBBYYBBK", "KDDDDDDK", "KKKKKKKK"], c: { K: "#2e2040", B: "#a8693a", D: "#7a4a2a", Y: "#ffd23f" } },
   cup: { s: [".KKKK.", "KWWWWK", ".KCCK.", ".KSSK.", ".KCCK.", "..KK.."], c: { K: "#2e2040", W: "#fff8e8", C: "#f6efdc", S: "#3fa35a" } },
+  water: { s: ["KKKKK", "KWWWK", "KAAAK", ".KAK.", ".KKK."], c: { K: "#2e2040", W: "#ffffff", A: "#5aa8ff" } },   // 🏢 정수기 종이컵
   bell: { s: ["..K..", ".KYK.", "KYYYK", "KYYYK", "KKKKK", "..K.."], c: { K: "#2e2040", Y: "#ffd23f" } },
 };
 const nxpCache = {};
@@ -237,7 +283,6 @@ const muxOf = s => C.muxName(s);   // 멀티플렉서에서 연 세션(#37 cmux 
 /* 🖥️ 이동 문구: "Orca로 이동" · "cmux로 이동" · "터미널로 이동"(그 밖은 폴더 열기). 버튼·하단 캡션·로비 자막이 같은 문구(title 툴팁은 쓰지 않음) */
 const goLabel = (s, X) => muxOf(s) ? X(`${muxOf(s)}로 이동`, `Go to ${muxOf(s)}`) : X("터미널로 이동", "Go to terminal");
 const ICON_KIND = { "📖": "read", "✏️": "edit", "📝": "edit", "⚡": "bash", "🔍": "search", "🌐": "web", "🤖": "agent", "🗒️": "todo", "📨": "agent", "🔌": "web" };
-const KIND_ICON = { read: "📖", edit: "✏️", bash: "⚡", search: "🔍", web: "🌐", agent: "🤖", todo: "🗒️", think: "💭", other: "🔧" };
 /* 도구 종류별 날아오르는 코드 조각 */
 const FRAGS = {
   edit: ["{ }", "</>", ";", "( )", "=>", "[ ]", "&&"],
@@ -354,7 +399,8 @@ const HIRE = (() => {
 })();
 
 /* ================= 모드 ================= */
-const MAXF = 6;          // 최대 층 수 (1층 사장실 제외)
+const MAXF = 6;          // 보이는 직원 층 수 기본값 (사장실·로비 제외) · ⚙ 설정에서 FLOORS_MIN~FLOORS_MAX
+const FLOORS_MIN = 3, FLOORS_MAX = 10;
 const E_X = 723;         // 엘리베이터 문 앞 x (카 안 = 이 자리에서 타고 내림)
 const ASK_X = 598;       // 사장님 앞에서 질문하는 자리
 /* 엘리베이터 기다리는 자리(질문하러 갈 때·🙈 눈치 모드 퇴장·출근 모두 같은 규칙): 자기 층 바닥, 통로 왼쪽에서 엘리베이터 쪽을 보고 선다.
@@ -365,24 +411,56 @@ const LIFT_STAFF = 566, LIFT_MEET = 318, LIFT_1F = E_X - 87, LIFT_GAP = 76;
 const DESK_X = 385, BOARD_X = 278;   // 직원 자리: 책상 층 의자 · 회의 배치 화이트보드 앞
 const BOSS_UP = 15, SEAT_UP = 8, BABY_UP = 6;   // BABY_UP: 회의 테이블 아기 의자(#159)   // SEAT_UP: 직원 사무용 의자(책상 층에 앉을 때만)   // 🪑 사장 의자: 앉은 사장님을 책상 위로 올리는 높이(서 있거나 걸을 땐 바닥 그대로)
 const SIGN_X = 522;   // 책상 층 작업 표지판 왼쪽 끝(오른쪽은 통로 앞까지). 직원이 이 아래로 오면 표지판을 위로 접음(얼굴이 보이게, #62)
-const DOOR_X = 438, DOOR_W = 54, DOOR_CX = DOOR_X + DOOR_W / 2;   // 🙈 1층 현관문(창과 자판기 사이: 꾸미기 칸·👆 누를 자리와 안 겹침)
-const FHS = 134, FHB = 140;
+const DOOR_X = 128, DOOR_W = 88, DOOR_CX = DOOR_X + DOOR_W / 2;   // 🙈 1층 로비 회전문(#201: 층 이름표 오른쪽 — 사장실은 2층)
+const FHS = 140, FHB = 140;   // 층 높이: 모든 층 같음(#204 — 미니 보기 2가 한 층을 창 높이에 꼭 맞게 비춤, 직원이 많아도 줄이지 않음)
 const WALLS = ["#ffeec2", "#ffe3b0", "#f9efc8", "#fbe2c0", "#fff1cc"], WALL_LO = ["#f2d79a", "#f0c88c", "#ebdba6", "#eeca9c", "#f5de9f"];
 const T = { desk: "#c98d5a", deskTop: "#e9b377", roof: "#f6a43c", chair: "#d0905a" };
-/* 🪑 미니 보기 의자 높이(#153): 사장은 사장 의자로 MB_UP, 직원은 사무용 의자로 MS_UP만큼 책상 위로(3px 격자) */
-const MB_UP = 12, MS_UP = 6;
 /* 🪑 회의 의자(#159): 책상 의자(파랑·팔걸이)와 다른 팔걸이 없는 둥근 등받이 의자 — c 겉 · l 쿠션 */
 const MEET_CHAIR = { c: "#5fc4a8", l: "#b4ecd8" };   // 민트(사용자 선택): 크림 벽·아기 동물 색과 안 겹치고 파란 책상 의자와 구분
-const TEST_MARK = { pass: " 🧪✓", fail: " 🧪✗", ran: " 🧪" };   // 🧪 그 턴의 테스트(#138) — 미니 보기 완료 보고·정보 줄(#155)
-const SHOP = [
-  { id: "plant", e: "🪴", n: ["화분", "Plant"], p: 300, lv: 1 },
-  { id: "coffee", e: "☕", n: ["커피머신", "Coffee"], p: 800, lv: 1 },
-  { id: "clock", e: "🕰️", n: ["벽시계", "Clock"], p: 600, lv: 2 },
-  { id: "plush", e: "🧸", n: ["인형", "Plush"], p: 500, lv: 2 },
-  { id: "neon", e: "💡", n: ["네온사인", "Neon"], p: 1500, lv: 3 },
-  { id: "frame", e: "🖼️", n: ["액자", "Frame"], p: 1200, lv: 4 },
-  { id: "trophy", e: "🏆", n: ["트로피", "Trophy"], p: 2500, lv: 5 },
-];
+/* 💾 스튜디오 본체 저장(ctx.store "save"). v = 스키마 버전(#197부터 1, 그 전 저장은 v 없음 = 1로 봄). 모르는 필드는 그대로 둔다(Object.assign).
+   더 새 버전이 쓴 저장(v > VER)은 읽기 전용(sv.ro, 저장에 안 남는 속성): 화면은 보여 주되 저장하지 않고 결제도 막는다(꾸밈·뽑기·간식과 같은 규칙).
+   doneN = 줄지 않는 누적 완료 수(스튜디오 Lv 기준, #195): dones는 세션 200개로 잘려 합계가 줄 수 있어 따로 둔다. 옛 저장은 지금 합계로 시작 */
+const SAVE = (() => {
+  const VER = 1;
+  /* 🛒 옛 사장실 상점(SHOP 7종, 0.9.3까지) 값 — #197에서 상점을 🎨 꾸미기 하나로 합치며 산 값을 전액 돌려준다(sv.mig.shop = 돌려준 금액, 한 번만). sv.shop 원본은 지우지 않음 */
+  const OLD_SHOP = { plant: 300, coffee: 800, clock: 600, plush: 500, neon: 1500, frame: 1200, trophy: 2500 };
+  const def = () => ({ v: VER, funds: 0, earned: 0, dones: {}, doneN: 0, dex: {}, shop: {}, rep: {}, tok: { avg: 0, n: 0 }, paid: {}, day: { d: ymd(), earned: 0 }, paceSecs: 0, combo: 0 });
+  function load(raw) {
+    let j = null; try { j = JSON.parse(raw || "null"); } catch {}
+    const sv = Object.assign(def(), j && typeof j === "object" && !Array.isArray(j) ? j : {}), d0 = def();
+    /* 손상된 저장(값 종류가 다름): 숫자·객체 칸은 기본값으로(문자열 더하기·null 접근으로 스튜디오가 멈추지 않게) */
+    ["funds", "earned", "paceSecs", "combo"].forEach(k => { if (typeof sv[k] !== "number" || !Number.isFinite(sv[k])) sv[k] = d0[k]; });
+    ["dones", "dex", "shop", "rep", "tok", "paid", "day"].forEach(k => { if (!sv[k] || typeof sv[k] !== "object" || Array.isArray(sv[k])) sv[k] = d0[k]; });
+    if (typeof sv.day.d !== "string" || typeof sv.day.earned !== "number") sv.day = d0.day;
+    sv.doneN = Math.max(Number.isFinite(sv.doneN) ? sv.doneN : 0, Object.values(sv.dones || {}).reduce((t, n) => t + (+n || 0), 0));
+    Object.defineProperty(sv, "ro", { value: typeof sv.v === "number" && sv.v > VER, enumerable: false });
+    if (!sv.ro) sv.v = VER;
+    if (!sv.mig || typeof sv.mig !== "object" || Array.isArray(sv.mig)) sv.mig = {};
+    if (!sv.ro && typeof sv.mig.shop !== "number") {   // 🛒 사장실 상점 환불(한 번) — refund = 이번에 돌려준 금액(저장에 안 남음, 본체가 로그·저장)
+      const back = Object.keys(sv.shop).reduce((t, k) => t + (sv.shop[k] && Object.prototype.hasOwnProperty.call(OLD_SHOP, k) ? OLD_SHOP[k] : 0), 0);   // toString 같은 이름은 0
+      sv.mig.shop = back; sv.funds += back;
+      Object.defineProperty(sv, "refund", { value: back, enumerable: false });
+    }
+    return sv;
+  }
+  /* 💰 지갑: 자금이 바뀌는 길은 모두 여기(#197). ch = 바뀌면 부를 함수(저장 예약)
+     pay(값) 결제 — 값이 0 이상이고 자금이 넉넉하고 읽기 전용이 아닐 때만 빼고 true(아니면 아무것도 안 하고 false — 물건을 주기 전에 확인)
+     give(n) 보상(이벤트·목격·되팔기·뽑기 중복 — 벌이 통계에는 안 셈) · earn(n) 벌이(완료·빠른 답장·페이스 — earned·오늘 벌이에도 셈) */
+  function wallet(sv, ch) {
+    const amt = n => typeof n === "number" && Number.isFinite(n) && n >= 0;
+    const w = {
+      funds: () => sv.funds,
+      ro: () => !!sv.ro,
+      can: p => amt(p) && !sv.ro && sv.funds >= p,
+      pay(p) { if (!w.can(p)) return false; sv.funds -= p; ch(); return true; },
+      give(n) { if (!amt(n) || !n || sv.ro) return; sv.funds += n; ch(); },   // 읽기 전용이면 보상·벌이도 안 올림(저장 안 되는 숫자를 화면에 보이지 않게)
+      earn(n) { if (!amt(n) || !n || sv.ro) return; sv.funds += n; sv.earned += n; sv.day.earned += n; ch(); },
+    };
+    return w;
+  }
+  return { VER, OLD_SHOP, def, load, wallet };
+})();
+/* @test-end SAVE */
 /* 완료(done) = AI가 응답을 끝내고 사용자 차례가 됨(하루 수십 번). 그 작업의 실행 시간(run)이 이만큼 넘을 때만 "큰 일 완료"로 크게 축하 */
 const BIG_DONE_SEC = 600;
 const isBig = run => (run || 0) >= BIG_DONE_SEC;
@@ -391,7 +469,8 @@ const isBig = run => (run || 0) >= BIG_DONE_SEC;
    토큰 절약 +5 · 페이스 준수 1시간 +10은 그대로. 실행 시간을 모르는 완료(run 0)는 기본 +25. 저장된 자금은 건드리지 않음(앞으로 벌 때만 바뀜).
    대신 사장님이 잘한 일에 준다 — ⚡ 빠른 답장(FAST): 질문에 1분 안에 답해 다시 일하게 하면 +10, 이어지면 콤보마다 +5(최대 +20), 1분 넘게 걸리면 콤보 끊김.
    하루 예상(완료 30번 중 10분↑ 3번, 질문 10번 중 빠른 답 6번): 27 × 25 = 675 + 3 × 50 = 150 → 825, 빠른 답 ≈ +80, 페이스 +40, 절약 +10 ⇒ ≈ 955(예전 ≈ 950과 비슷).
-   층 꾸미기 가격(80~600)이면 소품 1~2개/일, 한 층 5칸 ≈ 1,200 = 하루 반, 6층 전부 ≈ 2주 */
+   🎨 소품 값(#197 5단계)은 하루 벌이 기준: 작은 것 0.1~0.2일(120~200) · 중간 0.3~0.5일(300~900) · 큰 것 1~2일(1,200~1,500) · 목표 약 5일(트로피 4,800).
+   Lv 잠금은 없음(전부 lv 1 — 모으는 기간은 값이 정함). 값을 올릴 땐 옛 값의 2배 이하(이미 산 것을 반값에 되팔아 이득 없게). 전부 한 번씩 ≈ 15,300 ≈ 16일 */
 /* 질문 종류(#120, state ask): 🔑 권한 승인 / ❓ 질문(없으면 모름 — 옛 Claude Code·트랜스크립트·MCP) */
 const askIco = a => a === "permission" ? "🔑" : "❓";
 /* 답을 기다리는 세션(❓ 대기 칩·미니 보기 대기 수, #184) = 관제 인박스의 🔑 권한 + ❓ 질문. 추정(guess)은 인박스처럼 빼고, 본 항목이어도 답할 때까지 센다 */
@@ -423,7 +502,7 @@ const PROV_COLOR = { claude: "#f28a3d", codex: "#3fa35a", gemini: "#5a6ad8", oth
    데이터는 state.limits(five_hour·seven_day)와 Core.limits()만. 한도 정보가 없으면(다른 프로바이더·조회 안 함) 늘 맑은 낮.
    색만으로 구분하지 않음: 숫자·리셋 시간은 늘 보이고, 단계는 밝기·아이콘·문구·게이지 무늬(세로 칸·가로줄·사선·체크)로도 구분.
    회의 모드·움직임 줄이기(정적)면 깜빡임·흔들림·번쩍임 없음. 라이트맵·날씨 캔버스는 값이 바뀔 때만 다시 그림.
-   큰 화면(powerBig)과 미니 보기(powerMini)가 같은 시계(pwClock)를 쓴다 — 스튜디오 본체와 섞이지 않게 이 블록에 모아 둠. */
+   큰 화면(powerBig)이 쓰는 시계(pwClock) — 미니 보기도 같은 큰 화면 코드 — 스튜디오 본체와 섞이지 않게 이 블록에 모아 둠. */
 const PW_PH = { day: ["☀️", "여유", "Spare", "#4fc86a"], sunset: ["🌇", "노을", "Sunset", "#ffb03a"], save: ["🌙", "절전", "Power save", "#ff7a3c"], out: ["🕯️", "정전", "Blackout", "#e8505a"], reset: ["🌅", "리셋", "Reset", "#6ac8ff"] };
 /* 게이지 무늬(색맹 구분): 낮 = 세로 칸(기존) · 노을 = 가로줄 · 절전 = 사선 · 정전 = 체크 · 리셋 = 무늬 없음 */
 const PW_PAT = {
@@ -609,8 +688,6 @@ function pwClock() {
   };
   return c;
 }
-const PW_MPAT = { day: "", sunset: "repeating-linear-gradient(0deg,transparent 0 2px,rgba(46,32,64,.55) 2px 3px),", save: "repeating-linear-gradient(135deg,transparent 0 2px,rgba(46,32,64,.6) 2px 4px),", out: "repeating-conic-gradient(rgba(46,32,64,.55) 0 25%,transparent 0 50%) 0 0/4px 4px,", reset: "" };   // 로비 상단 바(9px) 게이지 무늬
-const pwIcon = ph => PW_PH[ph][0];
 const pwGaugeBg = (ph, has) => has ? PW_PAT[ph] + PW_PH[ph][3] : "";
 
 /* ---------- 큰 화면 ---------- */
@@ -622,17 +699,18 @@ function powerBig(h) {
   /* 하늘 소품: 달 · 별 · 이웃 건물(창은 저녁·정전 때 켜짐) · 회색 구름 · 날씨 캔버스 */
   const stu = view.closest(".stu"), sun = view.querySelector(".sun"), hills = [...view.querySelectorAll(".hill")], ground = view.querySelector(".ground"),
     birds = [...view.querySelectorAll(".bird")];
-  const moon = mkEl("img", "pw-moon", view, { display: "none" }); moon.alt = ""; moon.src = pwDisc(doc, 5, "#fff6d0", 3);
-  const stars = [...Array(30)].map((_, i) => mkEl("i", "pw-star", view, { left: (pwH(i) * 98).toFixed(1) + "%", top: Math.round(6 + pwH(i + 40) * 220) + "px" }));
-  const city = mkEl("div", "pw-city", view), cityW = [];
+  const bg = view.querySelector(".vbg") || view;   // 하늘 배경 층(건물 높이만큼 · 큰 화면 세로 스크롤 #201)
+  const moon = mkEl("img", "pw-moon", bg, { display: "none" }); moon.alt = ""; moon.src = pwDisc(doc, 5, "#fff6d0", 3);
+  const stars = [...Array(30)].map((_, i) => mkEl("i", "pw-star", bg, { left: (pwH(i) * 98).toFixed(1) + "%", top: Math.round(6 + pwH(i + 40) * 220) + "px" }));
+  const city = mkEl("div", "pw-city", bg), cityW = [];
   [[0, 132, 46], [52, 92, 38], [96, 156, 50], [200, 118, 40]].forEach(([x, hh, w]) => { const b = box(city, x, 156 - hh, w, hh, "var(--pw-city)"); for (let yy = 10; yy < hh - 10; yy += 16) for (let xx = 8; xx < w - 8; xx += 12) cityW.push(box(b, xx, yy, 4, 6, "#ffe27a", { opacity: "0" })); });
   const lampPost = box(city, 164, 66, 4, 90, "#4a4060"), lampHead = box(city, 154, 60, 24, 8, "#8a8098", { border: "2px solid #2e2040" });
   const gclouds = [[14, 10, 1.5], [40, 34, 1.25], [63, 6, 1.75], [84, 40, 1.25]].map(([l, t, k]) => {   // 날씨: 회색 도트 구름(시안과 같은 3조각)
-    const c = mkEl("div", "pw-gcl", view, { left: l + "%", top: t + "px", display: "none" });
+    const c = mkEl("div", "pw-gcl", bg, { left: l + "%", top: t + "px", display: "none" });
     [[0, 8, 64, 16], [12, 0, 28, 12], [36, 4, 20, 8]].forEach(([x, y, w, hh]) => box(c, Math.round(x * k / 4) * 4, Math.round(y * k / 4) * 4, Math.round(w * k / 4) * 4, Math.round(hh * k / 4) * 4, "currentColor"));
     return c; });
-  const wx = mkEl("canvas", "pw-wx", view);
-  const fog = mkEl("div", "pw-fog", view, { display: "none" });   // 🌫️ 달력 날씨 안개: 하늘 아래쪽 뿌연 막(건물 뒤)
+  const wx = mkEl("canvas", "pw-wx vstick", view);   // 비·눈은 창 크기 그대로 — 스크롤해도 화면에 붙음(.vstick)
+  const fog = mkEl("div", "pw-fog", bg, { display: "none" });   // 🌫️ 달력 날씨 안개: 하늘 아래쪽 뿌연 막(건물 뒤)
   /* HUD 단계 배지 */
   const badge = mkEl("div", "hb pwph", null, null, `<span class="ic"></span><b></b>`); badge.hidden = true;
   hud.insertBefore(badge, hud.querySelector(".askchip"));
@@ -654,23 +732,25 @@ function powerBig(h) {
     G.lifts = [];
     G.sign = bld.querySelector(".sign");
     G.shaft = bld.querySelector(".shaft");
-    for (let i = 0; i <= n; i++) {
-      const fl = FL[i], F = fl.F, B = BASE[i], boss = i === n, f = fl.f, meet = !!(f && f.layout === "meet"), T0 = FT[i];
-      const r = { i, fb: n - i, boss, meet, has: boss || !!f, F, B, T0 };
-      const lx = boss ? 150 : meet ? 485 : 470;
+    for (let i = 0; i < FL.length; i++) {   // 🏛️ 1층 로비(n + 1, #201)도 전등·정전
+      const fl = FL[i], F = fl.F, B = BASE[i], boss = i === n, lob = !!fl.lobby, f = fl.f, meet = !!(f && f.layout === "meet"), T0 = FT[i];
+      const r = { i, fb: n - i, boss, meet, has: boss || lob || !!f, F, B, T0 };
+      const lx = boss ? 150 : lob ? 470 : meet ? 485 : 470;
       box(F, lx - 1, 0, 2, 8, "var(--line)", { zIndex: 4 }); box(F, lx - 15, 8, 30, 8, "#6a5a88", { border: "2px solid var(--line)", zIndex: 4 });
       r.bulb = box(F, lx - 6, 16, 12, 4, "#8a8098", { zIndex: 4 }); r.lx = lx; r.ly = T0 + 22;
       r.click = mkEl("div", "b pw-click", bld, { left: (lx + 18) + "px", top: (T0 + 10) + "px", display: "none" }, X("딸깍", "click"));
       r.str = mkEl("div", "b pw-str", bld, { display: "none" }, X("으라차~", "Stretch~"));
-      if (r.has) {
+      if (r.has && !lob) {   // 🕯️ 촛불은 책상 위(로비엔 책상이 없음)
         const cx = boss ? 160 : meet ? 384 : 342, top = boss ? B - 26 : meet ? B - 22 : B - 26;
         r.cx = cx; r.cy = T0 + top - 16;
         r.candle = mkEl("div", "b", bld, { left: (cx - 5) + "px", top: (T0 + top - 24) + "px", zIndex: 22, display: "none" });
         box(r.candle, 1, 8, 8, 16, "#fff3d6", { border: "2px solid #2e2040" }); r.flame = box(r.candle, 3, 0, 4, 8, "#ffb03a"); box(r.flame, 1, 3, 2, 4, "#fff3a8");
       }
-      if (boss) {   // 사장실 화면(장식 줄)을 덮는 판 · 자판기
+      if (boss) {   // 사장실 화면(장식 줄)을 덮는 판
         r.scr = { x: 206, y: B - 92, w: 64, h: 44 };
         r.cover = box(F, 206, B - 92, 64, 44, "#0e0b1a", { zIndex: 11, display: "none", overflow: "hidden" }); r.saver = box(r.cover, 0, 0, 6, 6, "#ffd23f");
+      }
+      if (lob) {   // 🏛️ 자판기는 1층 로비(#201)
         r.vend = box(F, 496, B - 56, 46, 56, "#e85050", { border: "3px solid var(--line)", zIndex: 4 });
         r.vglass = box(F, 501, B - 51, 26, 28, "#cfefff", { border: "2px solid #2e2040", zIndex: 5 });
         ["#ffd23f", "#2fbf71", "#4a63e0", "#ff8fb3", "#fff", "#ff7a3c"].forEach((cl, j) => box(F, 504 + (j % 3) * 7, 54 + B - 51 - 50 + Math.floor(j / 3) * 12, 5, 8, cl, { zIndex: 6 }));
@@ -701,7 +781,7 @@ function powerBig(h) {
     if (q.off) { if (L) { sty(L, "display", "none"); sty(src, "visibility", ""); } return; }
     if (!L || !L.isConnected) { L = src._pwl = mkEl("div", "", G.bld); G.lifts.push(L); }
     if (L.className !== src.className + " pw-lift") L.className = src.className + " pw-lift";
-    html(L, src.innerHTML); sty(L, "background", src.style.background || ""); sty(L, "bottom", "auto"); sty(L, "left", q.x + "px"); sty(L, "top", q.y + "px"); sty(L, "display", "block");
+    html(L, src.innerHTML); sty(L, "background", src.style.background || ""); const bx = src.style.getPropertyValue("--bx"); if (L.style.getPropertyValue("--bx") !== bx) L.style.setProperty("--bx", bx); sty(L, "bottom", "auto"); sty(L, "left", q.x + "px"); sty(L, "top", q.y + "px"); sty(L, "display", "block");   // 🛋️ --bx = 소파 말풍선 꼬리 위치
     sty(src, "visibility", "hidden");
   }
   let E = null, wxSig = "", liftT = -1, liftOn = false, vwS = [0, 0];
@@ -881,1180 +961,7 @@ function powerBig(h) {
   return api;
 }
 
-/* ---------- 미니 보기(282×162): 지금 보이는 방에 같은 규칙 ---------- */
-function powerMini(h) {
-  const { doc, win, mk, sty, txt, html, X, cfg } = h;
-  const clk = pwClock(), dark = () => !!(win.matchMedia && win.matchMedia("(prefers-color-scheme: dark)").matches);
-  const box = (p, x, y, w, hh, bg, css) => mk("div", "b", p, Object.assign({ left: x + "px", top: y + "px", width: w + "px", height: hh + "px", background: bg }, css || {}));
-  const show = (e, on) => sty(e, "display", on ? "block" : "none");
-  const FY = 132;
-  let E = null;
-  const flash = h.vp ? mk("div", "b", h.vp, { left: "0", top: "0", width: "282px", height: "144px", background: "#fff", opacity: "0", zIndex: "85", pointerEvents: "none" }) : null;   // 정전 순간 번쩍
-  const sunU = pwDisc(doc, 3, "#ffd23f"), sunU2 = pwDisc(doc, 3, "#ff8a4a"), moonU = pwDisc(doc, 2, "#fff6d0", 1);
-  /* 방마다 붙이는 소품(방을 다시 지을 때) */
-  function room(R, fb, animal) {
-    const p = R.p, P = R.pw = { fb, animal };
-    if (R.type === "roof") {
-      P.sky = box(p, 0, 0, 282, 144, "transparent", { display: "none" }); p.insertBefore(P.sky, p.children[1] || null);
-      P.sun = mk("img", "b", p, { width: "21px", height: "21px", left: "246px", top: "9px" }); P.sun.alt = ""; p.insertBefore(P.sun, P.sky.nextSibling);
-      P.moon = mk("img", "b", p, { width: "15px", height: "15px", left: "222px", top: "12px", display: "none" }); P.moon.alt = ""; P.moon.src = moonU; p.insertBefore(P.moon, P.sun.nextSibling);
-      P.cw = [];
-      [6, 15].forEach(xx => [84, 93, 102].forEach(yy => P.cw.push(box(p, xx, yy, 3, 3, "#ffe27a", { opacity: "0", zIndex: 19 }))));   // 이웃 건물 창(물탱크·엘리베이터 기계실에 가리지 않는 왼쪽 건물만)
-      P.rain = mk("canvas", "b pw-rain", p, { left: "0", top: "0", width: "282px", height: (FY - 21) + "px", zIndex: "5" }); P.rain.width = 94; P.rain.height = Math.round((FY - 21) / 3);
-      P.snow = [[0, FY - 6, 282, 6], [27, FY - 75, 42, 3], [213, FY - 54, 66, 3], [0, FY - 24, 282, 3]].map(([x, y, w, hh]) => box(p, x, y, w, hh, "#fff", { zIndex: 8, display: "none" }));
-      P.dim = box(p, 0, 0, 282, 144, "#0a0820", { zIndex: 17, opacity: "0", pointerEvents: "none", display: "none" });   // 옥상은 바깥이라 라이트맵 대신 고르게 어둡게
-      P.tint = box(p, 0, 0, 282, 144, "transparent", { zIndex: 18, mixBlendMode: "multiply", pointerEvents: "none", display: "none" });
-      P.rooster = mk("div", "bub", p, { left: "96px", top: "36px", display: "none", zIndex: 30 }, "🐓 " + X("꼬끼오~!", "Cock-a-doodle-doo!"));
-      return;
-    }
-    const boss = R.type === "boss", meet = R.type === "meet";
-    /* 창: 하늘·해·달·비 */
-    P.win = box(p, 117, 15, 63, 33, "transparent", { zIndex: 2, overflow: "hidden" });
-    P.sun = mk("img", "b", P.win, { width: "21px", height: "21px" }); P.sun.alt = "";
-    P.moon = mk("img", "b", P.win, { width: "15px", height: "15px", left: "39px", top: "3px", display: "none" }); P.moon.alt = ""; P.moon.src = moonU;
-    P.rain = mk("canvas", "b pw-rain", P.win, { left: "0", top: "0", width: "63px", height: "33px" }); P.rain.width = 21; P.rain.height = 11;
-    P.lp = box(p, 114, FY - 6, 69, 6, "rgba(255,240,180,.55)", { zIndex: 2, display: "none" });
-    /* 조명 */
-    const lx = boss ? 117 : 150;
-    box(p, lx - 1, 0, 2, 3, "var(--ln)", { zIndex: 7 }); box(p, lx - 9, 3, 18, 6, "#6a5a88", { border: "2px solid var(--ln)", zIndex: 7 });
-    P.bulb = box(p, lx - 3, 9, 6, 3, "#8a8098", { zIndex: 7 }); P.lx = lx; P.ly = 14;
-    /* 촛불 */
-    const cx = boss ? 21 : meet ? 90 : 60, top = meet ? FY - 30 : FY - 30;
-    P.cx = cx; P.cy = top - 10;
-    P.candle = mk("div", "b", p, { left: (cx - 3) + "px", top: (top - 15) + "px", zIndex: 22, display: "none" });
-    box(P.candle, 0, 6, 6, 9, "#fff3d6", { border: "1px solid #2e2040" }); P.flame = box(P.candle, 2, 0, 3, 6, "#ffb03a");
-    /* 화면 덮개(꺼짐·화면보호기) · 커피 김 */
-    if (R.scr) { P.cover = mk("div", "b", R.scr, { left: "0", top: "0", right: "0", bottom: "0", background: "#0e0b1a", zIndex: 5, display: "none" }); P.saver = box(P.cover, 0, 0, 3, 3, "#ffd23f"); P.scrX = boss ? 100 : 148; }
-    if (R.mug) P.steam = [0, 1].map(j => box(p, (boss ? 87 : 135) + j * 3, FY - 60, 1, 6, "rgba(255,255,255,.9)", { zIndex: 13, display: "none" }));
-    /* 자판기(사장실) */
-    if (boss) {
-      P.vend = box(p, 186, FY - 60, 30, 60, "#e85050", { border: "2px solid var(--ln)", zIndex: 4 });
-      P.vglass = box(p, 190, FY - 54, 16, 24, "#cfefff", { border: "2px solid #2e2040", zIndex: 4 });
-      ["#ffd23f", "#2fbf71", "#ff8fb3"].forEach((c, j) => box(p, 193 + j * 4, FY - 50, 3, 6, c, { zIndex: 4 }));
-      P.vlogo = box(p, 190, FY - 26, 16, 3, "#fff", { zIndex: 4 });
-    }
-    /* 눈·손전등 */
-    P.eyes = [0, 1].map(() => box(p, 0, 0, 6, 6, "#c8ff6a", { zIndex: 24, display: "none" }));
-    P.torch = mk("div", "b", p, { zIndex: 24, display: "none" }); box(P.torch, 0, 0, 9, 5, "#5a6070", { border: "1px solid #2e2040" }); box(P.torch, 9, 0, 3, 5, "#fff3a8");
-    P.tint = box(p, 0, 0, 282, 144, "transparent", { zIndex: 18, mixBlendMode: "multiply", pointerEvents: "none", display: "none" });
-    P.lm = pwLightmap(doc, p, 0, 0, 282, 144, 3, 19);
-  }
-  const api = {
-    room,
-    read(st, now) { return clk.read(st, now, win.performance.now() / 1000); },
-    on: () => !!E && E.ph !== "day",
-    dead: () => !!E && E.dead,
-    out: () => !!E && E.ph === "out",
-    vOff: () => !!E && E.vOff,
-    wk: () => E ? E.wk || 0 : 0,   // ☂️ 우산 꽂이(#157): 주간 한도 날씨(비 80 · 눈 90)
-    wxIcon: () => E && E.lim ? WX.ICON[E.wxK] + " " : "",
-    /* 상단 바: 게이지 무늬 + 단계 아이콘 */
-    hud(Q) {
-      const r = clk.r, ph = E ? E.ph : r.ph, gw = Q.gi.parentNode;
-      if (!r.has) { sty(Q.pwi, "display", "none"); gw.classList.add("seg"); return; }
-      sty(Q.gi, "background", PW_MPAT[ph] + PW_PH[ph][3]);
-      gw.classList.toggle("seg", ph === "day");
-      sty(Q.pwi, "display", ""); txt(Q.pwi, pwIcon(ph));
-      Q.pwi.setAttribute("aria-label", `${X(PW_PH[ph][1], PW_PH[ph][2])} · ${Math.round(r.pct)}%${r.rem != null ? " · " + X("리셋 ", "reset ") + pwHM(r.rem) : ""}`);
-    },
-    /* 하단 자막: 절전 들어설 때(8초) · 정전 내내(리셋까지) · 리셋 순간만 */
-    sub(tc) {
-      if (!E) return "";
-      if (E.ph === "out") return `🕯️ ${X("정전 · 리셋까지", "Blackout · reset in")} ${E.rem != null ? pwHM(E.rem) : "—"}`;
-      if (E.ph === "reset" && E.r < 5) return `🌅 ${X("한도 리셋 · 새 아침!", "Limit reset · new morning!")}`;
-      if (E.ph === "save" && E.sv < 8) return `🌙 ${X("절전 · 5시간 한도", "Power save · 5h limit")} ${Math.round(E.pct)}%`;
-      return "";
-    },
-    /* 사장님: 정전 당황(흔들림) · 리셋 만세 */
-    boss(T, anim) {
-      if (!E) return null;
-      if (E.ph === "out" && E.o < 3.5) return { p: { seated: 1, arms: "u", mouth: "o" }, dx: anim ? (Math.floor(T * 12) % 2) * 3 : 0, say: X("정전?! 💦", "Blackout?! 💦") };
-      if (E.ph === "out") return { p: { seated: 1, eyes: "o" }, dx: 0, say: "" };
-      if (E.ph === "reset" && E.r < 1) return { p: { seated: 1 }, dx: 0, say: "" };
-      if (E.ph === "reset" && E.r < 2.8) return { p: { seated: 1, arms: "u", mouth: "o" }, dx: 0, say: E.r < 3 ? X("불 들어왔다!", "Power's back!") : "" };
-      return null;
-    },
-    /* 직원 방: 정전엔 가만히 앉아 있기 · 리셋 때 기지개 */
-    staff(R, f) {
-      if (!E || !R.pw) return null;
-      const fb = R.pw.fb;
-      if (E.ph === "out") return { o: { mouth: E.o < 1.4 ? "o" : "", arms: "" }, say: (f.animal === "cat" || f.animal === "owl") && E.o >= .8 && E.o < 3 ? (f.animal === "owl" ? X("(밤눈은 자신 있어요)", "(I see fine in the dark)") : X("(눈만 반짝)", "(just eyes)")) : "" };
-      if (E.ph === "reset" && E.stretch(fb)) return { o: { arms: "u", eyes: "c" } };
-      return null;
-    },
-    /* 한 프레임(보이는 방만) */
-    frame(rooms, vis, T, anim, A) {
-      const dk = dark(), tc = win.performance.now() / 1000;
-      E = clk.env(tc, T, !anim, dk, !!cfg().weather, WX.now(Date.now() / 1000));   // 🌦️ 큰 화면과 같은 날씨(#107)
-      const [st, sb] = pwSky(E.sky, E.gw, dk);
-      const k = E.sky <= 30 ? 0 : ease((E.sky - 30) / 52), sunU_ = E.sky > 52 ? sunU2 : sunU;
-      if (flash) sty(flash, "opacity", E.ph === "out" && E.o < .3 && anim ? ".55" : "0");   // 8fps라 큰 화면보다 조금 길게
-      rooms.forEach(R => {
-        const P = R.pw; if (!P || !vis(R)) return;
-        if (R.type === "roof") {
-          sty(P.sky, "display", E.has ? "block" : "none"); sty(P.sky, "background", `linear-gradient(${st}, ${sb})`);
-          if (P.sun.src !== sunU_) P.sun.src = sunU_;
-          sty(P.sun, "top", Math.round(lerp(9, 120, k) / 3) * 3 + "px"); sty(P.sun, "opacity", String(clamp(1 - E.gw * 1.4, 0, 1)));
-          show(P.moon, E.night > 0); sty(P.moon, "opacity", String(E.night));
-          if (E.night > 0 && R.stars) R.stars.forEach((s, i) => sty(s, "opacity", String(E.night * (E.still ? .9 : ((Math.floor(T * 2) + i) % 3 === 0 ? .4 : .9)))));
-          P.cw.forEach((w, i) => sty(w, "opacity", E.cityOn && pwH(i) > .35 ? "1" : "0"));
-          P.snow.forEach(e => show(e, E.wk >= 90));
-          show(P.dim, E.D > .01); sty(P.dim, "opacity", (E.D * .6).toFixed(3));
-          const ccv = pwKc(PW_CLOUD, E.sky), cl = E.wk >= 60 ? pwMix(ccv, "#8a8aa0", clamp((E.wk - 55) / 30, 0, 1) * .7) : ccv;
-          if (P._cl !== cl) { P._cl = cl; R.p.style.setProperty("--cloud", cl !== "#ffffff" ? cl : ""); }
-          show(P.tint, !!E.tint && E.tint[1] > .005); if (E.tint) { sty(P.tint, "background", E.tint[0]); sty(P.tint, "opacity", (E.tint[1] * .7).toFixed(3)); }
-          show(P.rooster, E.rooster);
-          const rs = E.wk >= 80 ? (E.still ? "s" : "a" + T) : "0"; if (P._rs !== rs) { P._rs = rs; pwRain(P.rain, E.wk, T, E.still, null); }
-          return;
-        }
-        const fb = P.fb, boss = R.type === "boss", half = E.half(fb) && !boss, L = [];
-        /* 창 */
-        sty(P.win, "background", `linear-gradient(${st}, ${sb})`);
-        if (P.sun.src !== sunU_) P.sun.src = sunU_;
-        sty(P.sun, "left", Math.round(lerp(30, 6, k) / 3) * 3 + "px"); sty(P.sun, "top", Math.round(lerp(3, 39, k) / 3) * 3 + "px"); sty(P.sun, "opacity", String(clamp(1 - E.gw * 1.4, 0, 1)));
-        show(P.moon, E.night > 0); sty(P.moon, "opacity", String(E.night));
-        const rs = E.wk >= 80 ? (E.still ? "s" : "a" + T) : "0"; if (P._rs !== rs) { P._rs = rs; pwRain(P.rain, E.wk, T * .35, E.still, null); }
-        const Lk = E.sky < 40 ? 0 : E.sky < 78 ? ease((E.sky - 40) / 38) : 0, lpOn = E.sky < 78 && E.D < .5;
-        show(P.lp, lpOn); if (lpOn) { const hh = Lk > .5 ? 3 : 6; sty(P.lp, "width", Math.round((69 + Lk * 54) / 3) * 3 + "px"); sty(P.lp, "left", Math.round((114 - Lk * 45) / 3) * 3 + "px"); sty(P.lp, "height", hh + "px"); sty(P.lp, "top", (FY - hh) + "px"); sty(P.lp, "background", E.sky < 50 ? "rgba(255,240,180,.55)" : "rgba(255,170,100,.5)"); }
-        /* 조명 */
-        const lv = E.lit(fb, half);
-        sty(P.bulb, "background", lv > 0 ? "#fff3a8" : "#8a8098"); sty(P.bulb, "zIndex", lv > 0 ? "23" : "7");
-        if (lv > 0) L.push({ x: P.lx, y: P.ly, r: 100, i: 1.1 * lv });
-        /* 화면 */
-        const occupied = boss || (R.type === "staff" && A.home(R));
-        const m = E.mon(fb, half);
-        if (P.cover) {
-          const on = occupied && m !== "code"; show(P.cover, on);
-          if (on) { show(P.saver, m === "saver"); if (m === "saver") { const u = E.still ? 20 : T * 20; sty(P.saver, "left", Math.round(Math.abs((u % 66) - 33) / 3) * 3 + "px"); sty(P.saver, "top", Math.round(Math.abs(((u * .7) % 66) - 33) / 3) * 3 + "px"); } }
-          if (occupied && m !== "off") L.push({ x: P.scrX, y: FY - 54, r: 30, i: .8 });
-        }
-        if (P.steam) P.steam.forEach((e, j) => show(e, occupied && j < E.steam));
-        /* 촛불(고양이는 눈만) */
-        const candle = (occupied || R.type === "meet" && A.meetBusy()) && P.animal !== "cat" && P.animal !== "owl" && E.candle(fb, fb);
-        show(P.candle, candle);
-        if (candle) { const f = E.flick(fb + 2); sty(P.flame, "height", (f > .9 ? 6 : 4) + "px"); sty(P.flame, "top", (f > .9 ? 0 : 2) + "px"); L.push({ x: P.cx, y: P.cy, r: 48, i: f }); }
-        /* 자판기 */
-        if (P.vend) { sty(P.vglass, "background", E.vOff ? "#4a4a60" : "#cfefff"); sty(P.vend, "background", E.vOff ? "#a84050" : "#e85050"); sty(P.vlogo, "background", E.vOff ? "#6a3040" : "#fff"); if (!E.vOff) L.push({ x: 201, y: FY - 42, r: 26, i: .6 }); }
-        /* 고양이·로봇 눈 · 펭귄 손전등 */
-        let ei = 0;
-        if (R.type === "staff" && occupied && E.ph === "out" && R.actor && R.actor.style.display !== "none") {
-          const an = P.animal, x0 = parseFloat(R.actor.style.left) || 0, y0 = parseFloat(R.actor.style.top) || 0;
-          if (GLOW[an] && E.o >= .6) {
-            const off = an !== "bot" && !E.still && Math.floor(T * 1.3) % 5 === 0;
-            pwEyes(BYID[an], Object.assign(an === "owl" && HABIT.isNight(Date.now() / 1000) ? { trim: 1, seated: 1, eyes: "w" } : { trim: 1, seated: 1 }, h.wear && R.f && h.wear(R.f))).forEach(([cx, cy]) => { const e = P.eyes[ei++]; if (!e) return; sty(e, "left", (x0 + cx * 3) + "px"); sty(e, "top", (y0 + cy * 3) + "px"); show(e, !off); sty(e, "background", GLOW[an]); });
-            if (an === "bot") L.push({ x: x0 + 24, y: y0 + 21, r: 26, i: .7 });
-          }
-          const torch = an === "peng" && E.o >= 2; show(P.torch, torch);
-          if (torch) { const tx = R.x + 6, ty = FY - 39 - MS_UP; sty(P.torch, "left", tx + "px"); sty(P.torch, "top", ty + "px"); L.push({ x: tx + 11, y: ty + 2, r: 120, i: 1.3, cone: .34, dir: -.6, r0: 9 }); }
-        } else show(P.torch, false);
-        while (ei < P.eyes.length) show(P.eyes[ei++], false);
-        show(P.tint, !!E.tint && E.tint[1] > .005); if (E.tint) { sty(P.tint, "background", E.tint[0]); sty(P.tint, "opacity", E.tint[1].toFixed(3)); }
-        P.lm.draw(E.D, L, dk ? "#060414" : "", "");
-      });
-    },
-  };
-  return api;
-}
-
-/* ================= 미니 보기 (작은 창: 앱 위젯 창 · 브라우저 Document PiP) =================
-   메인 문서가 아닌 곳(ctx.isMain === false)에 올라가면 건물 전체 대신 282×162, 3× 도트의 "로비 카메라"를 그린다.
-   세계 = 방을 세로로 쌓은 기둥(옥상 · 직원 층(3F~) · 2F 회의실 · 1F 사장실, 방마다 282×144). 카메라 = 기둥의 세로 위치 하나(줌 없음, 정수 배율 유지).
-   평소엔 사장실. 이벤트가 나면 그 장소로 가서 담고, 끝나면 사장실로 돌아온다. 우선순위 질문 > 완료 > 출동, 샷마다 최소 체류.
-   - 질문: 그 층 클로즈업 + 하단 자막. 7초 넘으면 사장실(대기 시간)과 번갈아. 해결되면 기뻐하는 컷 후 복귀. 직원은 내려오지 않음
-   - 완료: 평소엔 사장실에서 바로 보고(직원이 엘리베이터로 내려와 보고 + 사장님 끄덕임)
-     큰 완료(실행 BIG_DONE_SEC 이상): 그 층 → 옥상 폭죽 → 사장실(보고 + 사장님 박수)
-   - 출동(서브에이전트): 엘리베이터를 따라가는 샷 → 2F 회의실
-   전환은 ctx.store "lobbyCam": cut(기본, 0.36초 아이리스 · 출동만 따라가는 팬) | pan(모든 이동을 세로 팬, 멀면 중간 층 건너뜀).
-   회의 모드·움직임 줄이기·창 숨김이면 정적(상태만, 효과 없는 컷). 층 번호는 로비 기준(회의실이 2F라 직원은 3F부터, 오래된 세션이 아래).
-   둘러보기(사용자가 직접 층 이동): 휠·트랙패드 세로 스크롤(한 번에 한 층) · 호버 ▲▼ · 키보드 ↑↓(Esc = 자동으로) · 상단 바 상태 점 · "다음" 칩.
-   마지막 조작 후 LOOK_SEC 동안은 자동 카메라를 멈춘다(질문·완료는 "다음" 칩에 층과 함께 쌓임). 조작이 없으면 자동 카메라로 돌아가 밀린 이벤트를 처리. */
-function mountLobby(root, ctx) {
-  const doc = ctx.doc, win = ctx.win, $ = s => root.querySelector(s);
-  const en = () => ctx.lang === "en", X = (ko, enS) => en() ? enS : ko;
-  const aName = id => NAME[id][en() ? 1 : 0];
-  const clockT = () => win.performance.now() / 1000;
-  const U = 3, W = 282, H = 162, HH = 18, RH = 144, FY = RH - 12, EX = 246, TX = 177;
-  const isWin = win.top === win;   // 독립 창(앱 위젯·PiP): 창 크기를 장면에 맞추고 닫기 버튼을 둔다
-  const mk = (tag, cls, p, css, h) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (css) Object.assign(e.style, css); if (h != null) e.innerHTML = h; if (p) p.appendChild(e); return e; };
-  const sty = (e, k, v) => { const c = e._s || (e._s = {}); if (c[k] !== v) { c[k] = v; e.style[k] = v; } };
-  const txt = (e, v) => { if (e._t !== v) { e._t = v; e.textContent = v; } };
-  const html = (e, v) => { if (e._h !== v) { e._h = v; e.innerHTML = v; } };
-  const box = (p, x, y, w, h, bg, css) => mk("div", "b", p, Object.assign({ left: x + "px", top: y + "px", width: w + "px", height: h + "px", background: bg }, css || {}));
-  const bx = (p, x, y, w, h, bg, bw, css) => box(p, x, y, w, h, bg, Object.assign({ border: (bw || 3) + "px solid var(--ln)" }, css || {}));
-  const sn = v => Math.round(v / U) * U;   // 도트 1칸(3px) 격자
-  const ease5 = k => { k = clamp(k, 0, 1); return k * k * k * (k * (k * 6 - 15) + 10); };
-  const mss = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
-  const josa = (w, a, b) => { const c = String(w).charCodeAt(String(w).length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? a : b; };   // 받침 있으면 a
-  /* 동물 배정은 메인 스튜디오와 같은 설정(ctx.store "cfg")·같은 해시·같은 👔 채용 저장(HIRE: 잠금·세션을 처음 본 시각). 메인 창에서 바꾸면 다음 sync에 반영 */
-  let cfg, cfgRaw = null;
-  const hire = HIRE.create(ctx);
-  /* 🎰 뽑기 액세서리(#86): 큰 화면이 쓴 "gacha" 저장을 읽기만(같은 직원 = 프로젝트 + 프로바이더) */
-  let gaD = GACHA.load(""), gaRaw = null;
-  const wearOf = v => v && v.s ? GACHA.wearOf(gaD, GACHA.staffKey(v.s.project, v.pk)) : null;
-  function readCfg() {
-    hire.refresh();
-    { const r = ctx.store.get("gacha", "") || ""; if (r !== gaRaw) { gaRaw = r; gaD = GACHA.load(r); } }
-    const raw = ctx.store.get("cfg", "") || "";
-    if (raw === cfgRaw) return;
-    cfgRaw = raw; cfg = { animals: SP.slice(), fixed: null, rv: 2 };
-    try { const j = JSON.parse(raw || "null"); if (j && typeof j === "object") cfg = HIRE.normCfg(Object.assign(cfg, { rv: 0 }, j)); } catch {}
-  }
-  readCfg();
-  const animalOf = sid => hire.animalOf(sid, cfg);
-  const camPref = () => ctx.store.get("lobbyCam", "cut") === "pan" ? "pan" : "cut";
-
-  /* ---------- 틀: 상단 바 · 뷰포트(세계) · 자막 · 다음 칩 · 버튼 ---------- */
-  if (isWin) doc.documentElement.classList.add("stu-lobby");
-  root.innerHTML = `<div class="slb"><div class="lw"></div></div>`;
-  ctx.switcher.hidden = true; root.append(ctx.switcher);   // 추가 창: 모드 전환은 메인 창에서
-  const slb = $(".slb"), lw = $(".lw");
-  sty(lw, "width", W + "px"); sty(lw, "height", H + "px");
-  const hud = mk("div", "hud", lw, { height: HH + "px" }, `<span>⚡</span><div class="gauge seg"><i></i><u></u></div><b class="gp"></b><span class="pwi"></span><span class="dots"></span><b class="wk"></b><span class="fill"></span><b class="pk-egg"></b><span class="chip bn" hidden></span><span class="chip askc blink" hidden></span>`);
-  const HQ = { gi: hud.querySelector(".gauge i"), gu: hud.querySelector(".gauge u"), gp: hud.querySelector(".gp"), pwi: hud.querySelector(".pwi"), dots: hud.querySelector(".dots"), wk: hud.querySelector(".wk"), egg: hud.querySelector(".pk-egg"), bn: hud.querySelector(".bn"), askc: hud.querySelector(".askc") };
-  const vp = mk("div", "b vp", lw, { left: "0", top: HH + "px", width: W + "px", height: RH + "px" });
-  const world = mk("div", "b world", vp, { left: "0", top: "0", width: W + "px" });
-  const iris = mk("div", "iris", vp, { display: "none" });
-  const nextEl = mk("span", "chip next", lw); nextEl.hidden = true;
-  const subEl = mk("div", "sub", lw, { display: "none" });
-  const pwM = powerMini({ doc, win, mk, sty, txt, html, X, cfg: () => cfg, vp, wear: v => wearOf(v) });   // 전력·날씨
-  let bossNow = "work";
-  const pkM = pokeMini({ ctx, doc, win, mk, sty, html, X, cfg: () => cfg, clockT, model: () => model, aName, kick: () => kick(), world: () => world, vOff: () => pwM.vOff(),   // 👆 클릭 반응
-    home: R => { const f = model.bySid.get(R.key); return !!f && !(V && V.info.sid === f.sid && !["fetch", "home"].includes(V.ph)); }, bossState: () => bossNow, carBusy: () => !!D || !!V,
-    resetIn: () => { const l = C.limits(ctx.state, ctx.now()).five; return l && l.reset ? Math.max(0, l.reset - ctx.now()) : null; }, actorOf: R => R.actor });
-  const drM = dayrepMini({ ctx, mk, sty, txt, X, lw, clockT });   // 📋 퇴근 일보 알림 줄(누르면 큰 화면 카드)
-  const dcM = decorMini({ ctx, win, mk, sty, html, X, aName, josa: (w, a, b) => josa(w, a, b), hide: () => !!cfg.hideText });   // 🎨 층 소품 · 택배 자막(저장은 읽기만)
-  /* 앱 위젯 = 미니 보기: ⤢ 크게 보기(위젯 닫고 큰 창 복귀). 닫기도 같은 동작이라 ✕는 두지 않는다. 브라우저 PiP는 ✕(닫으면 탭으로) */
-  const bigBtn = ctx.api.showMain ? `<button type="button" data-act="big" aria-label="${X("크게 보기", "Full window")}">⤢</button>` : "";
-  const xBtn = isWin && !bigBtn ? `<button type="button" data-act="close" aria-label="${X("닫기", "Close")}">✕</button>` : "";
-  const ctl = mk("div", "ctl", lw, null, `<button type="button" data-act="cam" class="cam"></button><button type="button" data-act="quiet"></button>${bigBtn}${xBtn}`);
-  const qb = ctl.querySelector('[data-act="quiet"]'), cb = ctl.querySelector('[data-act="cam"]');
-  /* 둘러보기 ▲▼: 오른쪽 가장자리 세로 한 쌍(위 = 다음 칩, 아래 = 호버 버튼 줄 사이) */
-  const nav = mk("div", "nav", lw, null, `<button type="button" data-act="up">▲</button><button type="button" data-act="down">▼</button>`);
-  const nU = nav.firstChild, nD = nav.lastChild;
-  nextEl.dataset.act = "next";
-
-  const actor = (p, z) => { const e = mk("div", "act", p, { zIndex: String(z || 8) }), i = mk("img", "", e); i.alt = ""; i.draggable = false; e.im = i; e.k = ""; e.style.display = "none"; return e; };
-  /* 캐릭터는 늘 앞모습(좌우 반전 없음) */
-  function show(a, s, x, yb, o = {}) {
-    if (a.k !== s.url) { a.k = s.url; a.im.src = s.url; a.im.style.width = s.w + "px"; a.im.style.height = s.h + "px"; }
-    sty(a, "display", "block");
-    sty(a, "left", sn(x - s.w / 2) + "px"); sty(a, "top", Math.round(yb - s.h + (o.dy || 0)) + "px");
-    sty(a.im, "transform", o.rot ? `rotate(${o.rot}deg)` : "none");
-    if (o.z != null) sty(a, "zIndex", String(o.z));
-    if (o.op != null) sty(a, "opacity", String(o.op));
-  }
-  const hide = a => sty(a, "display", "none");
-  const sprOf = (v, o, sc) => { const p = Object.assign({ trim: 1, prov: v.pk, shiny: v.shiny }, wearOf(v), o);
-    if (v.animal === "owl" && p.eyes !== "c" && HABIT.isNight(ctx.now())) p.eyes = "w";   // 🦉 밤엔 눈 크게(#85, 큰 화면과 같게)
-    return sprite(doc, BYID[v.animal], p, sc || U); };
-  const bossSpr = o => sprite(doc, BOSS, Object.assign({ trim: 1, boss: 1 }, o), U);
-  function bubble(e, h, x, y, tx) { sty(e, "display", "block"); html(e, h); sty(e, "left", x + "px"); sty(e, "top", y + "px"); if (e._tx !== tx) { e._tx = tx; e.style.setProperty("--tx", tx + "px"); } }
-
-  /* ---------- 데이터 → 모델 ---------- */
-  const KCOL = { work: "#4fc86a", agents: "#5aa8ff", ask: "#ffc83a", stall: "#e0605a", done: "#ff6b8a", idle: "#9a8cb0" };
-  let model = { floors: [], dotSids: [], staff: [], bySid: new Map(), askers: [], askSet: new Set(), working: 0, waiting: 0, stall: 0, five: { used: null } };
-  const prevRaw = new Map(), prevAg = new Map(), firstSeen = new Map();
-  let firstSync = true;
-  const launches = [], dispatches = [], reports = [];   // 카메라가 아직 담지 않은 완료·출동, 1층으로 내려올 완료 보고
-  let lastReport = null, meetSid = null;
-  const wbT = WB.tracker(), aiT = WB.aiTracker();
-  function infoOf(s, st, kind) {
-    const an = animalOf(s.sid), pid = C.provider(st, s), sub = C.can(st, s, "subagents"), rp = repOf(s);
-    return { sid: s.sid, kind, animal: an.id, shiny: an.shiny, pk: provKey(pid.id), pname: pid.name, floor: 0,
-      project: s.project || "", note: s.note || "", guess: s.confidence === "guess", ask: s.ask, run: s.run || 0, since: s.since || 0, s, mux: muxOf(s),
-      step: stepOf(s), title: rp && rp.title || "", cheer: rp && rp.big && rp.cheer || "", aib: aibOn(s, kind, ctx.now()),   // ✍️ MCP 보고
-      ag: sub ? (s.agents || []).filter(a => a.status === "running") : [], agAll: sub ? s.agents || [] : [] };
-  }
-  function sync() {
-    const st = ctx.state; if (!st) return;
-    readCfg();
-    const now = ctx.now(), tc = clockT();
-    pwM.read(st, now); dcM.read(tc);
-    const list = st.sessions.map(s => {
-      const status = C.sessionStatus(s, now), stall = !!(s.health && s.health.level === "stall");
-      const kind = status === "needs_input" ? "ask" : stall ? "stall" : status === "working" ? "work" : status === "agents" ? "agents" : status === "done" ? "done" : "idle";
-      return { s, kind, rank: { ask: 0, stall: 1, work: 2, agents: 2, done: 3, idle: 4 }[kind] };
-    });
-    list.sort((a, b) => a.rank - b.rank || (a.kind === "ask" ? a.s.since - b.s.since : 0) || (a.s.sid < b.s.sid ? -1 : a.s.sid > b.s.sid ? 1 : 0));   // 메인 스튜디오와 같은 기준으로 6명 고름
-    const top = list.slice(0, MAXF);
-    list.forEach(f => { if (!firstSeen.has(f.s.sid)) firstSeen.set(f.s.sid, f.s.started || now); });
-    /* 로비의 층은 상태가 바뀌어도 자리를 옮기지 않게: 먼저 출근한 순서(아래부터 3F) */
-    const staff = top.map(f => infoOf(f.s, st, f.kind)).sort((a, b) => (firstSeen.get(a.sid) - firstSeen.get(b.sid)) || (a.sid < b.sid ? -1 : 1));
-    staff.forEach((f, i) => { f.floor = i + 3; });
-    const bySid = new Map(staff.map(f => [f.sid, f]));
-    const askers = staff.filter(f => f.kind === "ask").sort((a, b) => a.since - b.since);
-    for (const f of list) {
-      const sid = f.s.sid, raw = f.s.status, prev = prevRaw.get(sid), inf = bySid.get(sid);
-      if (!firstSync && prev !== undefined && prev !== raw && raw === "done" && inf) { launches.push({ info: inf, at: tc, big: bigOf(f.s) }); if (launches.length > 3) launches.shift(); }
-      prevRaw.set(sid, raw);
-      const n = inf ? inf.ag.length : 0, pn = prevAg.get(sid);
-      if (!firstSync && inf && pn !== undefined && n > pn && !dispatches.some(d => d.sid === sid) && !(D && D.sid === sid)) dispatches.push({ sid, n: Math.min(3, n), at: tc });
-      prevAg.set(sid, n);
-    }
-    if (prevRaw.size > 120) [...prevRaw.keys()].slice(0, 40).forEach(k => { prevRaw.delete(k); prevAg.delete(k); firstSeen.delete(k); });
-    const aiFirst0 = firstSync;
-    firstSync = false;
-    model = { floors: top.map(f => f.kind), dotSids: top.map(f => f.s.sid), staff, bySid, askers, askSet: new Set(askers.map(a => a.sid)), working: list.filter(f => f.kind === "work" || f.kind === "agents").length,
-      waiting: askQ(st.sessions, now).length, stall: list.filter(f => f.kind === "stall").length, five: C.limits(st, now).five };
-    staff.forEach(f => wbT.update(f.sid, f.agAll, tc, firstSync, f.animal)); wbT.sweep(tc);   // 🧑‍🏫 2F 회의실 보드 팀
-    staff.forEach(f => aiT.update(f.sid, f.aib ? boardOf(f.s) : null, tc, aiFirst0)); aiT.sweep(new Set(staff.map(f => f.sid)));   // ✍️ 그 층 벽 보드
-    const sig = staff.map(f => f.sid + f.animal + f.pk + (f.shiny ? "*" : "") + f.project + (f.aib ? "w" : "")).join(",") + "|" + ctx.lang + (cfg.hideText ? "|h" : "") + "|" + dcM.sig();
-    if (sig !== buildSig) { buildSig = sig; build(); }
-    renderHud();
-    if (!animOn()) draw(0, false);
-  }
-  function renderHud() {
-    const lc = model.five, ok = lc && lc.used != null;
-    sty(HQ.gi, "width", ok ? clamp(lc.used, 0, 100) + "%" : "0%");
-    sty(HQ.gi, "background", !ok ? "#4fc86a" : lc.over || lc.low ? "#ff5a5a" : lc.pace != null && lc.used > lc.pace ? "#ffc83a" : "#4fc86a");
-    sty(HQ.gu, "display", ok && lc.pace != null ? "block" : "none"); if (ok && lc.pace != null) sty(HQ.gu, "left", clamp(lc.pace, 0, 100) + "%");
-    txt(HQ.gp, ok ? Math.round(lc.used) + "%" : "—");
-    pwM.hud(HQ);
-    const ks = model.floors.slice(0, 5);
-    while (HQ.dots.children.length < ks.length) mk("i", "dot", HQ.dots);
-    while (HQ.dots.children.length > ks.length) HQ.dots.lastChild.remove();
-    ks.forEach((k, i) => { const d = HQ.dots.children[i]; sty(d, "background", KCOL[k]); const c = "dot" + (k === "ask" ? " blink" : ""); if (d.className !== c) d.className = c;
-      const f = model.bySid.get(model.dotSids[i]); d.dataset.act = "dot"; d.dataset.sid = model.dotSids[i];   // data-act: 누르면 그 층으로(창 드래그 대상에서 빠짐)
-      const tt = f ? `${f.floor}F ${EMO[f.animal]} ${f.project} · ${stLabel(f)} — ${X("눌러서 보기", "click to view")}` : ""; if (d.getAttribute("aria-label") !== tt) d.setAttribute("aria-label", tt); });
-    txt(HQ.wk, pwM.wxIcon() + X(`작업 ${model.working}`, `Busy ${model.working}`));
-    const eg = pkM.eggN(); txt(HQ.egg, eg && !model.waiting && !model.stall ? "🥚" + eg + "/8" : ""); HQ.egg.setAttribute("aria-label", X(`이스터에그 ${eg}/8`, `Easter eggs ${eg}/8`));   // 상단 바가 좁아서 대기·멈춤 칩이 있으면 숨김
-    HQ.bn.hidden = !model.stall; txt(HQ.bn, "💤 " + model.stall);
-    HQ.askc.hidden = !model.waiting; txt(HQ.askc, X(`❓ 대기 ${model.waiting}`, `❓ Wait ${model.waiting}`));
-    const q = !!ctx.settings.quiet;
-    txt(qb, q ? "🔇" : "🪑"); qb.classList.toggle("on", q);
-    qb.setAttribute("aria-label", q ? X("회의 모드 끄기 (움직임 켜기)", "Quiet mode off (motion on)") : X("회의 모드: 움직임 없이 상태만", "Quiet mode: status only, no motion"));
-    const pan = camPref() === "pan";
-    txt(cb, pan ? X("🎥팬", "🎥Pan") : X("🎥컷", "🎥Cut"));
-    const nt = X("(휠·↑↓ · 10초 뒤 자동 카메라)", "(wheel·↑↓ · auto camera after 10s)");
-    nU.setAttribute("aria-label", X("위층 보기", "Floor up")); nD.setAttribute("aria-label", X("아래층 보기", "Floor down"));
-    cb.setAttribute("aria-label", (pan ? X("카메라: 팬 — 층 사이를 세로로 이동 (누르면 컷)", "Camera: pan — glide between floors (click for cut)") : X("카메라: 컷 — 툭 바뀌고 출동만 따라감 (누르면 팬)", "Camera: cut — quick cuts, follows only dispatches (click for pan)"))
-      + (animOn() ? "" : X(" · 지금은 정적이라 효과 없음", " · static now, no effect")));
-  }
-
-  /* ---------- 세계(방 기둥) 짓기: 층 구성이 바뀔 때만 ---------- */
-  let buildSig = null, rooms = [], NR = 0, keyIdx = new Map(), car, dl, dr, babies = [];
-  const RT = r => r * RH;
-  const yOfRoom = r => RT(r) + FY - 78;   // 그 방에 선 엘리베이터 카의 월드 y
-  const idxOf = key => key === "roof" ? 0 : key === "meet" ? NR - 2 : key === "boss" ? NR - 1 : keyIdx.has(key) ? keyIdx.get(key) : NR - 1;
-  const floorOfIdx = r => NR - r;   // 1F = 맨 아래
-  function wallRoom(R) {
-    const p = R.p;
-    box(p, 0, 0, 219, FY, `linear-gradient(var(--wall) 0 ${FY - 36}px,var(--wallLo) ${FY - 36}px)`); box(p, 273, 0, 9, FY, `linear-gradient(var(--wall) 0 ${FY - 36}px,var(--wallLo) ${FY - 36}px)`);
-    for (let x = 0; x < 219; x += 60) box(p, x, 0, 3, FY - 36, "var(--shade)");
-    box(p, 0, FY, W, 12, "var(--slab)", { borderTop: "3px solid var(--ln)", zIndex: 7 });
-    bx(p, 219, FY - 81, 54, 81, "transparent", 3, { zIndex: 7, pointerEvents: "none" });
-    R.lamp = bx(p, 231, FY - 102, 30, 18, "#2e2040", 3, { zIndex: 7, color: "#7dff9c", textAlign: "center", lineHeight: "12px", whiteSpace: "nowrap" });
-    R.tag = mk("span", "chip rtag", p); R.info = mk("span", "rinfo", p, { display: "none" });
-    R.bub = mk("div", "bub", p, { display: "none" });
-  }
-  function desk(R, DX, hc, boss) {
-    const p = R.p;
-    R.winEl = bx(p, 114, 12, 69, 39, "var(--glass)", 3, { zIndex: 2 }); box(p, 147, 12, 3, 39, "var(--ln)", { zIndex: 3 }); box(p, 120, 18, 15, 6, "rgba(255,255,255,.75)", { zIndex: 3 });
-    R.monEl = bx(p, 78 + DX, FY - 78, 45, 48, "#2e2a40", 3, { zIndex: 8 }); box(p, 96 + DX, FY - 30, 9, 6, "var(--ln)", { zIndex: 8 });
-    R.scr = box(p, 81 + DX, FY - 75, 39, 39, "var(--mon)", { zIndex: 9, overflow: "hidden" }); R.lns = [0, 1, 2, 3, 4].map(k => box(R.scr, 3, 3 + k * 6, 18, 3, "#7dff9c"));
-    bx(p, 9 + DX, FY - 30, 114, 9, "var(--deskTop)", 3, { zIndex: 9 }); bx(p, 12 + DX, FY - 21, 108, 21, "var(--desk)", 3, { zIndex: 9 });
-    box(p, 24 + DX, FY - 33, 42, 3, "#3a3a52", { border: "1px solid #1e1830", zIndex: 11 });
-    R.hands = [0, 1].map(k => box(p, 24 + DX + k * 27, FY - 33, 15, 9, hc, { border: "3px solid var(--ln)", zIndex: 12 }));
-    const cx = 45 + DX;   // 🪑 의자(#153·#162): 등받이 폭 = 캐릭터 폭, 윗변 = 귀 높이(큰 화면 #148·#151과 같은 비율). 사장 = 빨간 등받이·금색 윗테, 직원 = 파란 사무용 의자. 팔걸이는 등받이 양옆에 붙여 모니터에 안 가리게(잔은 오른쪽 팔걸이 바로 옆, 빈 잔은 모니터 앞 오른쪽)
-    { const up = boss ? MB_UP : MS_UP, top = FY - 60 - up + (boss ? -6 : -3), col = boss ? ["#a8384e", "#c8506a"] : ["#4a6aa8", "#6a8ac8"];
-      bx(p, cx - 27, top, 54, FY - 24 - top, col[0], 3, { zIndex: 4 }); [cx - 21, cx + 15].forEach(x => box(p, x, top + 5, 6, FY - 36 - top, col[1], { zIndex: 4 }));
-      if (boss) box(p, cx - 30, top - 3, 60, 6, "#ffd23f", { border: "2px solid var(--ln)", zIndex: 4 }); else box(p, cx - 3, top + 5, 6, FY - 36 - top, "#3a5590", { zIndex: 4 });
-      [cx - 33, cx + 27].forEach(x => bx(p, x, FY - 42, 6, 15, col[0], 2, { zIndex: 5 })); }
-    R.mug = mk("div", "b emo", p, { left: (81 + DX) + "px", top: (FY - 52) + "px", fontSize: "18px", zIndex: 13 }, "☕");
-    R.x = 45 + DX; R.actor = actor(p, 8);
-    R.spk = [0, 1, 2].map(() => mk("i", "spk", p, { zIndex: 31, display: "none" }, "✦"));
-  }
-  function staffRoom(R, f) {   // 직원 책상은 가운데(말풍선 꼬리가 창 안에 들어오게)
-    const p = R.p, v = fnv(f.sid) % 3;
-    wallRoom(R); desk(R, 48, BYID[f.animal].hands.c);
-    R.plantEl = mk("div", "b emo", p, { left: "180px", top: (FY - 30) + "px", fontSize: "27px", zIndex: 5 }, ["🪴", "🌵", "🌿"][v]);
-    if (dcM.noPlant(f)) { R.noPlant = 1; R.plantEl.style.display = "none"; }   // 🎨 바닥 2 소품이 화분 자리를 씀
-    dcM.room(R);
-    if (v === 0) { R.shelfEl = bx(p, 6, FY - 96, 45, 96, "#a9744c", 3, { zIndex: 3 }); R.books = []; [0, 1, 2].forEach(q => { box(p, 9, FY - 90 + q * 30, 39, 3, "var(--ln)", { zIndex: 4 }); for (let i = 0; i < 4; i++) R.books.push(box(p, 12 + i * 9, FY - 84 + q * 30, 6, 18, ["#ff6b8a", "#5aa8ff", "#ffd23f", "#6adf8a"][(i + q) % 4], { zIndex: 4 })); }); }
-    if (v === 1) { R.shelfEl = bx(p, 6, FY - 96, 42, 96, "#5a5a78", 3, { zIndex: 3 }); R.leds = [0, 1, 2, 3].map(q => { box(p, 12, FY - 87 + q * 21, 30, 12, "#2e2a40", { zIndex: 4 }); return box(p, 15, FY - 84 + q * 21, 6, 3, q % 2 ? "#7dff9c" : "#ffd23f", { zIndex: 5 }); }); }
-    if (v === 2) { R.shelfEl = mk("div", "b emo", p, { left: "9px", top: (FY - 36) + "px", fontSize: "30px", zIndex: 5 }, "📦"); bx(p, 6, 30, 45, 30, "#fff", 3, { zIndex: 3 }); ["#ff6b8a", "#5aa8ff", "#6adf8a"].forEach((cl, k) => box(p, 12, 36 + k * 6, [27, 18, 24][k], 3, cl, { zIndex: 4 })); }
-    R.z = [0, 1, 2].map(() => mk("div", "z", p, { display: "none", zIndex: 25 }, "Z"));   // 😴 쉬는 단계(#155)
-    /* ☕🧥🚩🔋🍩 책상 소품(#157): 큰 화면 TINY·TREAT 규칙과 저장을 읽기만 · 빈 잔은 모니터 앞 오른쪽·책상 왼끝·직원 앞, 겉옷은 창문 오른쪽 벽 옷걸이, 깃발은 모니터 오른쪽 옆, 간식은 직원 앞 */
-    const img = (pp, x, y, z) => { const e = mk("img", "b", p, { left: x + "px", top: y + "px", width: pp.w + "px", height: pp.h + "px", zIndex: z, display: "none", pointerEvents: "none" }); e.alt = ""; e.draggable = false; e.src = pp.url; return e; };
-    R.cups = [147, 57, 105, 159].map((x, j) => { const pp = WB.pix(TINY.ART.cup, 2, TINY.MUG[j]); return img(pp, x, FY - 30 - pp.h, 10); });
-    { const pp = WB.pix(TINY.ART.coat, 2, TINY.COAT[f.animal] || "#7a7f8c"), hx = 201, hy = FY - 66;   // 🧥 창문 오른쪽 벽 옷걸이(#162 · #165 창문 114~183과 엘리베이터 219 사이 양옆 6px) — 벽 2 꾸미기 칸(y 30~, 포스터 32px) 아래 · 출근 1시간 전엔 빈 옷걸이
-      box(p, hx - 6, hy, 12, 3, "#8a6a4a", { border: "2px solid var(--ln)", zIndex: 5 }); box(p, hx - 1, hy + 5, 3, 3, "var(--ln)", { zIndex: 5 }); R.coat = img(pp, hx - pp.w / 2, hy + 6, 6); }
-    R.flag = mk("div", "b", p, { left: "171px", top: (FY - 71) + "px", width: "24px", height: "16px", zIndex: 9, display: "none", pointerEvents: "none" },
-      '<i style="position:absolute;left:0;top:0;width:2px;height:16px;background:#4a3560"></i><b style="position:absolute;left:2px;top:0;padding:0 2px;height:10px;border:1px solid #4a3560;font-size:7px;line-height:8px;font-weight:900;color:#2e2040;white-space:nowrap"></b>');
-    R.snk = [0, 1].map(() => mk("img", "b", p, { zIndex: 10, display: "none", pointerEvents: "none" }));
-    if (f.animal === "bot") {   // 🔋 머리 왼쪽 4칸 · 0칸이면 ⚡ + 바닥 콘센트까지 케이블
-      R.bat = mk("div", "b", p, { left: (R.x - 50) + "px", top: (FY - 75) + "px", width: "18px", height: "9px", padding: "1px", border: "2px solid #2e2040", background: "#fffaf0", display: "none", gap: "1px", zIndex: 9, boxSizing: "content-box" }, "<i></i><i></i><i></i><i></i>");
-      [...R.bat.children].forEach(e => Object.assign(e.style, { flex: "1", display: "block" }));
-      R.bolt = mk("div", "b", p, { left: (R.x - 47) + "px", top: (FY - 87) + "px", fontSize: "9px", zIndex: 9, display: "none" }, "⚡");
-      R.out = mk("div", "b", p, { left: "33px", top: (FY - 15) + "px", width: "9px", height: "10px", background: "#fffaf0", border: "2px solid #4a3560", zIndex: 7, display: "none", boxSizing: "border-box" });
-      R.cab = mk("div", "b", p, { left: "0", top: "0", zIndex: 7, display: "none", pointerEvents: "none" });
-    }
-    R.nlab = mk("div", "b nlab", p, { display: "none", zIndex: 30, fontSize: "12px", color: "#6a5a88", fontWeight: "bold", whiteSpace: "nowrap" });   // 쿵 · 🫧 · ❗ · 톡
-    R.tag.style.background = PROV[f.pk].tag; txt(R.tag, `${f.shiny ? "✨" : ""}${EMO[f.animal]} ${f.floor}F · ${cfg.hideText ? "🤫" : cut(f.project, 14)}`);
-    if (ctx.api.openTerminal) { R.tag.dataset.act = "jump"; R.tag.dataset.sid = f.sid; }   // 🖥️ 이름표 칩을 누르면 그 세션으로(일하는 중에도). 하단 자막에 "🖥️ Orca로 이동" 등
-    /* ✍️ 단계 칩(이름표 옆 "3/5" — 마우스를 올리면 하단 자막에 AI가 쓴 제목) · AI 보드(창 자리, 이름표 아래) */
-    R.stp = mk("span", "chip rstp", p, { display: "none" }); R.stp.dataset.act = "step"; R.stp.dataset.sid = f.sid;
-    if (f.aib) {
-      R.aiB = bx(p, 54, 18, 159, 46, "var(--wb)", 3, { zIndex: 6 });   // 모니터(z8)가 보드 아래 오른쪽을 살짝 가림 = 앞에 놓인 느낌
-      R.aiW = mk("div", "b wbx", p, { left: "57px", top: "21px", width: "153px", height: "40px", zIndex: 7, overflow: "hidden" });
-      R.aiTag = mk("div", "b aiw", p, { left: "58px", top: "59px", zIndex: 8 }, "✍️ AI");   // 보드 아래 테두리에 붙인 딱지(오른쪽 위는 "다음" 칩 자리)
-    }
-  }
-  function meetRoom(R) {   // 🧑‍🏫 큰 화이트보드 · 테이블 · 의자(앉을 때만) · 도넛 상자 — 그리기는 drawMeet
-    const p = R.p; wallRoom(R);
-    R.wbEl = bx(p, 6, 6, 207, 72, "var(--wb)", 3, { zIndex: 2 }); box(p, 9, 75, 201, 3, "#b8c4d4", { zIndex: 3 });
-    R.wb = mk("div", "b wbx", p, { left: "9px", top: "9px", width: "201px", height: "66px", zIndex: 4, overflow: "hidden" });
-    bx(p, 72, FY - 30, 141, 9, "var(--deskTop)", 3, { zIndex: 9 }); bx(p, 78, FY - 21, 129, 21, "var(--desk)", 3, { zIndex: 9 });
-    R.plantEl = mk("div", "b emo", p, { left: "24px", top: (FY - 30) + "px", fontSize: "27px", zIndex: 5 }, "🪴");
-    R.mugEl = mk("div", "b emo", p, { left: "80px", top: (FY - 42) + "px", fontSize: "12px", zIndex: 10 }, "☕");
-    R.dbox = mk("div", "b", p, { left: "186px", top: (FY - 36) + "px", zIndex: 10 });
-    R.seat = [0, 1, 2, 3].map(() => { const d = mk("img", "b", p, { zIndex: 11, display: "none" }); d.alt = ""; const ev = WB.pix(WB.ART.env, 2), e = mk("img", "b", p, { zIndex: 12, display: "none", width: ev.w + "px", height: ev.h + "px", pointerEvents: "none" }); e.alt = ""; e.src = ev.url;   // ✉️ 결과 봉투(#157)
-      /* 🪑 회의 의자(#157·#159): 팔걸이 없는 둥근 등받이(MEET_CHAIR 색), 앉으면 MS_UP만큼 테이블 위로 */
-      const ch = mk("div", "b", p, { top: (FY - 54) + "px", width: "36px", height: "30px", zIndex: 3, display: "none" });
-      ch.back = bx(ch, 0, 0, 36, 30, MEET_CHAIR.c, 2, { borderRadius: "9px 9px 2px 2px" }); ch.cu = box(ch, 6, 5, 24, 19, MEET_CHAIR.l, { borderRadius: "6px 6px 1px 1px" }); ch.bw = 36;
-      return { a: actor(p, 5), ch, d, e }; });
-    R.yawn = mk("div", "b", p, { display: "none", zIndex: 30, fontSize: "12px", color: "#6a5a88" }, X("하암", "yawn"));
-    R.dood = mk("div", "b", p, { zIndex: 5, display: "none" });
-    R.tag.style.background = "#3a6fc8"; txt(R.tag, X("📋 2F · 회의실", "📋 2F · Meeting"));
-  }
-  function bossRoom(R) {   // 1F 사장실 (예전 미니 보기 그대로)
-    const p = R.p; wallRoom(R); desk(R, 0, "#b87a4a", 1);
-    box(p, 111, FY - 6, 108, 6, "var(--rug)", { opacity: .55, zIndex: 2 });
-    R.plantEl = mk("div", "b emo", p, { left: "126px", top: (FY - 30) + "px", fontSize: "27px", zIndex: 5 }, "🪴");
-    R.z = [0, 1, 2].map(() => mk("div", "z", p, { display: "none", zIndex: 25 }, "Z"));
-    R.nod = mk("div", "b emo", p, { left: "72px", top: (FY - 78) + "px", fontSize: "15px", zIndex: 25, display: "none" }, "👍");
-    R.vis = actor(p, 20); R.vbub = mk("div", "bub", p, { display: "none", zIndex: 30 });
-    R.cf = [...Array(18)].map((_, i) => box(p, 0, 0, 6, 6, ["#ff6b8a", "#ffd23f", "#5aa8ff", "#6adf8a", "#b48aff"][i % 5], { zIndex: 40, display: "none" }));
-    R.paper = box(p, 63, FY - 70, 12, 15, "#fff", { zIndex: 9, border: "2px solid #2e2040", display: "none" }); [0, 1, 2].forEach(k => box(R.paper, 2, 2 + k * 3, 6, 1, "#7a6a8a"));   // 📋 일보 종이
-    /* ☂️ 우산 꽂이 · 🔦 야간 경비 고양이(#157, 큰 화면 TINY와 같은 규칙) — 화분과 자판기 사이 바닥 · 고양이는 책상 뒤로 지나감 */
-    R.umb = mk("div", "b", p, { left: "162px", top: (FY - 30) + "px", width: "16px", height: "30px", zIndex: 6, pointerEvents: "none" });
-    R.cat = mk("img", "b", p, { display: "none", zIndex: 8, pointerEvents: "none" }); R.cat.alt = ""; R.cat.draggable = false;
-    R.beam = mk("div", "b", p, { display: "none", zIndex: 8, pointerEvents: "none", background: "linear-gradient(90deg, rgba(255, 236, 140, .85), rgba(255, 236, 140, 0))", clipPath: "polygon(0 42%, 100% 0, 100% 100%, 0 58%)" });
-    R.tag.style.background = "#34457f"; txt(R.tag, X("🐹 사장실 · 1F", "🐹 Boss · 1F"));
-  }
-  function roofRoom(R) {
-    const p = R.p;
-    box(p, 0, 0, W, RH, "linear-gradient(var(--sky) 0,var(--sky2) 100%)");
-    R.stars = [...Array(14)].map((_, k) => box(p, (k * 97) % 279, (k * 37) % 84, 3, 3, "#fff", { opacity: "0" }));
-    [[18, 24, 48], [186, 15, 60], [120, 42, 33]].forEach(([x, y, w]) => { box(p, x, y, w, 9, "var(--cloud)"); box(p, x + 9, y - 6, w - 18, 6, "var(--cloud)"); });
-    [[0, 78, 33, 54], [36, 93, 24, 39], [246, 84, 36, 48], [210, 99, 30, 33]].forEach(([x, y, w, hh]) => box(p, x, y, w, hh, "var(--city)"));
-    box(p, 0, FY, W, 12, "var(--roof)", { borderTop: "3px solid var(--ln)", zIndex: 7 });
-    box(p, 0, FY - 21, W, 3, "var(--ln)", { zIndex: 6 }); for (let x = 0; x < W; x += 18) box(p, x, FY - 21, 3, 21, "var(--ln)", { zIndex: 6 });
-    bx(p, 24, FY - 63, 48, 42, "#9fb4c8", 3, { zIndex: 5 }); box(p, 30, FY - 72, 36, 12, "#7d93ab", { border: "3px solid var(--ln)", zIndex: 5 });
-    bx(p, 213, FY - 51, 66, 51, "#c9b8a0", 3, { zIndex: 5 }); mk("div", "b emo", p, { left: "234px", top: (FY - 42) + "px", fontSize: "18px", zIndex: 6 }, "🛗");
-    box(p, 186, FY - 90, 3, 90, "var(--ln)", { zIndex: 5 }); R.flag = box(p, 189, FY - 90, 24, 15, "#ff6b8a", { border: "3px solid var(--ln)", zIndex: 5 });
-    R.tubes = [0, 1, 2].map(k => bx(p, 96 + k * 30, FY - 39, 12, 18, "#ff6b8a", 3, { zIndex: 5 }));
-    R.tag = mk("span", "chip rtag", p, { background: "#c0567a" }); txt(R.tag, X("🏢 옥상", "🏢 Rooftop")); R.info = mk("span", "rinfo", p, { display: "none" });
-    R.ban = mk("div", "banner", p, { display: "none" });
-    R.fw = [];
-    [{ u: .15, x: 66, y: 30, c: "#ff6b8a" }, { u: .6, x: 204, y: 24, c: "#ffd23f" }, { u: 1.05, x: 141, y: 39, c: "#5aa8ff" }, { u: 1.6, x: 45, y: 21, c: "#6adf8a" }, { u: 2.05, x: 234, y: 42, c: "#b48aff" }]
-      .forEach(b => { for (let k = 0; k < 12; k++) R.fw.push({ b, k, e: box(p, 0, 0, 3, 3, b.c, { zIndex: 8, display: "none", boxShadow: "0 0 0 1px rgba(46,32,64,.6)" }) }); });
-  }
-  function build() {
-    world.textContent = "";
-    const top = model.staff.slice().reverse();   // 위층부터
-    const keys = ["roof", ...top.map(f => f.sid), "meet", "boss"];
-    NR = keys.length; keyIdx = new Map(keys.map((k, r) => [k, r]));
-    sty(world, "height", RT(NR) + "px");
-    rooms = keys.map((key, r) => ({ key, r, p: mk("div", "room", world, { top: RT(r) + "px" }), R: {} }));
-    rooms.forEach(R => {
-      R.R = R;
-      if (R.key === "roof") { R.type = "roof"; roofRoom(R); }
-      else if (R.key === "meet") { R.type = "meet"; meetRoom(R); }
-      else if (R.key === "boss") { R.type = "boss"; bossRoom(R); }
-      else { R.type = "staff"; R.f = model.bySid.get(R.key); staffRoom(R, R.f); }
-    });
-    /* 엘리베이터 통로(옥상 아래 전부) · 카 · 아기(서브에이전트) */
-    box(world, 219, RH, 54, RT(NR) - RH, "var(--shaft)", { zIndex: 1 }); box(world, EX - 1, RH, 3, RT(NR) - RH, "#6a5a88", { zIndex: 1 });
-    car = box(world, 222, yOfRoom(NR - 1), 48, 78, "var(--cab)", { zIndex: 4, borderBottom: "6px solid #8a7a60" });
-    dl = box(world, 222, 0, 24, 78, "var(--door)", { border: "2px solid var(--ln)", zIndex: 6 }); dr = box(world, 246, 0, 24, 78, "var(--door)", { border: "2px solid var(--ln)", zIndex: 6 });
-    babies = [0, 1, 2].map(() => actor(world, 10));
-    rooms.forEach(R => pwM.room(R, R.type === "boss" ? 0 : R.type === "meet" ? 1 : R.type === "staff" ? R.f.floor - 1 : -1, R.f && R.f.animal));
-    pkM.reset(); const topS = rooms.find(R => R.type === "staff"); rooms.forEach(R => pkM.room(R, R === topS));   // 👆 누를 자리·효과 층
-    if (cam.beat) cam.beat.y0 = null;
-  }
-
-  /* ---------- 엘리베이터: 출동(D)과 완료 보고(V)가 한 대를 번갈아 씀. 쉬는 자리는 1F ---------- */
-  let D = null, V = null;
-  const travel = (a, b) => clamp(.4 + .4 * Math.abs(a - b), .8, 2.2);
-  function dTimes(d) {   // 출동 타임라인(시안 기준 u: 카 도착 = -0.2)
-    const fr = idxOf(d.sid), mt = NR - 2;
-    const up = travel(fr, NR - 1), ride = clamp(.3 + .5 * Math.abs(mt - fr), .8, 1.8), back = travel(mt, NR - 1);
-    const a = up + .2;   // s(시작부터 초) = u + a
-    return { fr, mt, up, ride, back, a, rideAt: a + 2.4, meetAt: a + 2.4 + ride, end: a + 2.4 + ride + 3.6 + back };
-  }
-  function carState(tc) {
-    const boss = yOfRoom(NR - 1);
-    let y = boss, door = 0, dir = "";
-    if (!D && !V) { const pc = pkM.car(tc, null, NR, yOfRoom, travel); if (pc) return pc; }   // 👆 엘리베이터 호출(출동·보고가 쓰는 중이면 예약)
-    if (D) {
-      const T = dTimes(D), s = tc - D.t0, u = s - T.a, yf = yOfRoom(T.fr), ym = yOfRoom(T.mt);
-      if (s < T.up) { y = lerp(boss, yf, ease(s / T.up)); dir = "▲"; }
-      else if (u < 2.4) { y = yf; door = u < .3 ? 0 : u < .6 ? ease((u - .3) / .3) : u < 2 ? 1 : 1 - ease((u - 2) / .4); }
-      else if (u < 2.4 + T.ride) { y = lerp(yf, ym, ease5((u - 2.4) / T.ride)); dir = ym > yf ? "▼" : "▲"; }
-      else { const v = u - T.ride + .8;   // 시안의 회의실 도착(3.2) 기준으로 맞춤
-        if (v < 5.6) { y = ym; door = v < 3.5 ? ease((v - 3.2) / .3) : v < 4.6 ? 1 : v < 5 ? 1 - ease((v - 4.6) / .4) : 0; }
-        else { y = lerp(ym, boss, ease((v - 5.6) / T.back)); dir = "▼"; } }
-    } else if (V) {
-      const k = clockT() - V.t, yf = yOfRoom(idxOf(V.info.sid)), dd = vDur(V), ph = V.ph;
-      if (ph === "fetch") { y = lerp(boss, yf, ease(k / dd)); dir = "▲"; }
-      else if (ph === "down") { y = lerp(yf, boss, ease(k / dd)); dir = "▼"; }
-      else if (ph === "up") { y = lerp(boss, yf, ease(k / VDUR.up)); dir = "▲"; }
-      else if (ph === "home") { y = lerp(yf, boss, ease(k / dd)); dir = "▼"; }
-      else door = ph === "open" ? ease(k / VDUR.open) : ph === "out" ? (k < .9 ? 1 : 1 - ease((k - .9) / .6)) : ph === "back" ? (k > VDUR.back - .6 ? ease((k - VDUR.back + .6) / .6) : 0) : ph === "in" ? 1 : ph === "close" ? 1 - ease(k / VDUR.close) : 0;
-    }
-    return { y, door, dir };
-  }
-  /* 완료 보고(1층): 카가 데리러 감 → 내려옴 → 걸어 나옴 → 보고(큰 완료면 박수, 평소엔 끄덕임) → 돌아감 → 카가 1F로 */
-  const VDUR = { open: .6, out: 1.6, report: 4.2, nod: 3, back: 1.5, in: .45, close: .6, up: .9 };
-  const vDur = v => travel(idxOf(v.info.sid), NR - 1);
-  function stepVisitor(tc) {
-    if (!V && !D && !pkM.riding()) while (reports.length) { const r = reports.shift(); if (tc - r.at < 30 && model.bySid.has(r.info.sid)) { V = { info: r.info, big: r.big, ph: "fetch", t: tc }; break; } }
-    if (!V) return;
-    const k = tc - V.t, go = ph => { V.ph = ph; V.t = tc; };
-    if (!model.bySid.has(V.info.sid) && ["fetch", "down"].includes(V.ph)) { V = null; return; }
-    switch (V.ph) {
-      case "fetch": if (k >= vDur(V)) go("down"); break;
-      case "down": if (k >= vDur(V)) go("open"); break;
-      case "open": if (k >= VDUR.open) go("out"); break;
-      case "out": if (k >= VDUR.out) go("stay"); break;
-      case "stay": if (k >= (V.big ? VDUR.report : VDUR.nod)) go("back"); break;
-      case "back": if (k >= VDUR.back) go("in"); break;
-      case "in": if (k >= VDUR.in) go("close"); break;
-      case "close": if (k >= VDUR.close) go("up"); break;
-      case "up": if (k >= VDUR.up) go("home"); break;
-      case "home": if (k >= vDur(V)) V = null; break;
-    }
-  }
-
-  /* ---------- 감독: 샷(질문 > 완료 > 출동, 최소 체류). 평소 완료는 사장실만, 큰 완료는 그 층 → 옥상 ---------- */
-  const PRI = { ask: 4, askalt: 4, launch: 3, dispatch: 2, deliv: 1, idle: 0 };
-  const DWELL = { ask: 3, askalt: 2.4, launch: 4.3, dispatch: 99, deliv: 2, idle: 0 };
-  const TAIL = 1.4, ASK_ALT = 7, ALT_LEN = 2.4, ASK_MAXWAIT = 1.5, L_FLOOR = 1.3, L_ROOF = 4.3, L_SMALL = 2, EXPIRE = 30;
-  let shot = { k: "idle", t0: 0 };
-  const askAt = new Map();   // 질문을 처음 본 시각(카메라 기준)
-  function candidate(tc) {
-    const a = model.askers.find(x => !(shot.ask && shot.ask.sid === x.sid));
-    if (a) { if (!askAt.has(a.sid)) askAt.set(a.sid, tc); return { k: "ask", info: a, at: askAt.get(a.sid) }; }
-    while (launches.length && tc - launches[0].at >= EXPIRE) launches.shift();
-    if (launches.length) return { k: "launch", ev: launches[0], at: launches[0].at };
-    while (dispatches.length && (tc - dispatches[0].at >= 15 || !model.bySid.has(dispatches[0].sid))) dispatches.shift();
-    if (dispatches.length && !D && !V && !pkM.riding()) return { k: "dispatch", ev: dispatches[0], at: dispatches[0].at };
-    /* 🎨 택배 도착(큰 화면에서 산 소품): 그 층을 4.6초 비춤 */
-    while (dcM.peek() && (tc - dcM.peek().t0 >= 15 || !model.staff.some(f => dcM.keyOf(f) === dcM.peek().p))) dcM.take();
-    const dv = dcM.peek(); if (dv) return { k: "deliv", ev: Object.assign({ sid: model.staff.find(f => dcM.keyOf(f) === dv.p).sid }, dv), at: dv.t0 };
-    return null;
-  }
-  function endLaunch(tc) {   // 1층 완료 보고를 줄 세움(정적이면 사장실로 돌아온 뒤 잠깐 보고 장면)
-    const r = { info: shot.ev.info, big: shot.ev.big, at: tc };
-    reports.push(r); lastReport = r; if (reports.length > 3) reports.shift();
-  }
-  function startShot(n, tc) {
-    if (shot.k === "launch" && shot.ev && !shot.ended) { shot.ended = 1; endLaunch(tc); }
-    const s = { k: n ? n.k : "idle", t0: tc };
-    if (n && n.k === "ask") { s.ask = n.info; }
-    if (n && n.k === "launch") { s.ev = n.ev; launches.splice(launches.indexOf(n.ev), 1); }
-    if (n && n.k === "deliv") { s.ev = n.ev; dcM.take(); }
-    if (n && n.k === "dispatch") { s.ev = n.ev; dispatches.splice(dispatches.indexOf(n.ev), 1); D = { sid: n.ev.sid, n: n.ev.n, t0: tc }; meetSid = n.ev.sid; }
-    shot = s;
-    if (s.k === "launch" && !s.ev.big) { s.ended = 1; endLaunch(tc); }   // 평소 완료: 옥상 없이 곧장 사장실 보고
-  }
-  function direct(tc) {
-    for (const sid of [...askAt.keys()]) if (!model.askSet.has(sid) && !(shot.ask && shot.ask.sid === sid)) askAt.delete(sid);
-    if (look || pkM.holdKey(tc)) return;   // 둘러보는 중·방금 누른 방을 보는 중: 새 샷을 시작하지 않음(이벤트는 다음 칩에 쌓임)
-    const el = tc - shot.t0, best = candidate(tc);
-    if (shot.k === "ask" || shot.k === "askalt") {
-      const sid = shot.ask.sid, live = model.askSet.has(sid);
-      if (live) shot.ask = model.bySid.get(sid) || shot.ask;
-      else if (shot.solved == null) shot.solved = tc;
-      if (shot.k === "ask") {
-        if (shot.solved != null && tc - shot.solved >= TAIL) { askAt.delete(sid); startShot(candidate(tc), tc); }
-        else if (live && el >= ASK_ALT) { const a = shot.ask; startShot(null, tc); shot.k = "askalt"; shot.ask = a; }
-      } else if (!live || el >= ALT_LEN) { const a = shot.ask, sv = shot.solved; startShot(null, tc); shot.k = "ask"; shot.ask = a; if (sv != null) shot.solved = sv; }
-      return;
-    }
-    if (shot.k === "launch" && el >= L_FLOOR && !shot.ended) { shot.ended = 1; endLaunch(tc); }   // 옥상 폭죽 동안 카가 보고할 직원을 데리러 감
-    if (shot.k === "launch" && el >= (shot.ev.big ? L_ROOF : L_SMALL)) { startShot(best, tc); return; }
-    if (shot.k === "dispatch" && (!D || tc - D.t0 >= dTimes(D).meetAt + 1.8)) { startShot(best, tc); return; }
-    if (shot.k === "deliv" && el >= 4.6) { startShot(best, tc); return; }
-    if (best && PRI[best.k] > PRI[shot.k] && (el >= DWELL[shot.k] || (best.k === "ask" && tc - best.at >= ASK_MAXWAIT))) startShot(best, tc);
-  }
-  /* 지금 샷이 보여 줄 방(key) */
-  function wantKey(tc, still) {
-    if (look) return look.key;
-    const hk = pkM.holdKey(tc); if (hk && (hk === "boss" || hk === "meet" || model.bySid.has(hk))) return hk;
-    const el = tc - shot.t0;
-    if (shot.k === "ask") return shot.ask.sid;
-    if (shot.k === "launch") return !shot.ev.big ? "boss" : el < L_FLOOR ? shot.ev.info.sid : "roof";
-    if (shot.k === "deliv") return model.bySid.has(shot.ev.sid) ? shot.ev.sid : "boss";
-    if (shot.k === "dispatch" && D) { const T = dTimes(D), s = tc - D.t0; return s < T.rideAt ? D.sid : s < T.meetAt && !still ? "car" : "meet"; }
-    return "boss";
-  }
-
-  /* ---------- 둘러보기: 사용자가 고른 방(look). 마지막 조작 후 LOOK_SEC 지나면 자동 카메라로 ---------- */
-  const LOOK_SEC = 10;
-  let look = null;
-  function suspendShot(tc) {   // 자동 샷을 내려놓음: 질문은 대기열(askers)에 남고, 아직 못 담은 완료는 다시 줄 앞에
-    if (shot.k === "launch" && shot.ev && !shot.ended) launches.unshift(shot.ev);
-    shot = { k: "idle", t0: tc };
-  }
-  function setLook(key) {
-    const tc = clockT();
-    if (!look) suspendShot(tc);
-    look = { key, t: tc };
-    kick();
-  }
-  function curIdx() {
-    if (look) return idxOf(look.key);
-    const b = cam.beat; if (!b) return NR - 1;
-    return b.key === "car" ? clamp(Math.round(cam.y / RH), 0, NR - 1) : idxOf(b.key);
-  }
-  function step(d) {   // d: -1 위층(옥상 쪽) · +1 아래층(사장실 쪽)
-    if (!rooms.length) return;
-    setLook(rooms[clamp(curIdx() + d, 0, NR - 1)].key);
-  }
-  function endLook() { if (look) { look = null; kick(); } }
-  /* 다음 칩 항목 = 코어 관제 인박스(#126: 🔑 권한 → ❓ 질문 → 💤 멈춤 → ✉️ 확인 안 한 완료, 오래 기다린 순 — 눈치·업무 모드와 같은 순서).
-     지금 카메라가 담고 있는 질문·둘러보는 층은 뺀다. 첫 항목 = 칩을 누르면 갈 층(누르면 봄 처리) */
-  function pending() {
-    const fl = sid => { const f = model.bySid.get(sid); return f ? f.floor + "F" : ""; };
-    const list = ctx.core.inbox ? ctx.core.inbox.list() : ctx.core.inboxQueue((ctx.state && ctx.state.sessions) || [], ctx.now());
-    return list.filter(it => model.bySid.has(it.sid) && !(shot.ask && shot.ask.sid === it.sid) && !(look && look.key === it.sid)).map(it => ({ sid: it.sid, kind: it.kind, t: IB_ICO[it.kind] + fl(it.sid) }));
-  }
-  const KLBL = { work: ["⌨️ 작업 중", "⌨️ Working"], agents: ["🤖 서브 출동", "🤖 Sub-agents"], ask: ["❓ 답 대기", "❓ Waiting"], stall: ["💤 멈춤 의심", "💤 Stalled?"], done: ["✅ 완료", "✅ Done"], idle: ["☕ 쉬는 중", "☕ Idle"] };
-  function stLabel(f) {
-    const l = KLBL[f.kind][en() ? 1 : 0];
-    return f.kind === "ask" ? `${l} ${mss(ctx.now() - f.since)}` : f.kind === "agents" && f.ag.length ? `${l} ${f.ag.length}` : f.kind === "done" ? l + (TEST_MARK[f.s.test] || "") : l;
-  }
-  function infoText(R) {   // 둘러볼 때 방 이름표 아래 한 줄
-    if (R.type === "staff") { const f = model.bySid.get(R.key) || R.f; return `${aName(f.animal)} · ${f.pname} · ${stLabel(f)}`; }
-    if (R.type === "boss") return X(`사장님 · 작업 ${model.working} · 대기 ${model.waiting}`, `Boss · busy ${model.working} · waiting ${model.waiting}`);
-    if (R.type === "meet") { const o = model.staff.find(f => f.ag.length); return o ? X(`${o.floor}F ${aName(o.animal)}의 서브 ${o.ag.length}명 회의 중`, `${o.ag.length} sub${o.ag.length > 1 ? "s" : ""} of ${o.floor}F ${aName(o.animal)}`) : X("비어 있음 · 서브 출동 때 모여요", "Empty · subs meet here"); }
-    return X("큰 일 완료 때 폭죽을 쏴요", "Fireworks for big wins");
-  }
-
-  /* ---------- 카메라: 비트(방) 전환 = 컷(아이리스) | 팬(세로 이동) | 정적(효과 없는 컷) ---------- */
-  const cam = { beat: null, trans: null, y: 0 };
-  const FOCUS = { roof: [141, 60], staff: [93, 90], meet: [135, 96], boss: [45, 96] };
-  const typeOf = key => key === "roof" ? "roof" : key === "meet" ? "meet" : key === "boss" || key === "car" ? "boss" : "staff";
-  const panDur = dy => clamp(.32 + .14 * Math.abs(dy) / RH, .42, .75);
-  function keyY(key, cs) { return key === "car" ? clamp(cs.y - (FY - 78), 0, RT(NR - 1)) : RT(idxOf(key)); }
-  function camStep(tc, cs, still) {
-    const want = wantKey(tc, still), style = still ? "still" : camPref();
-    const b = cam.beat;
-    if (!b) { cam.beat = { key: want, t0: tc, y0: null }; return; }
-    if (cam.trans && tc - cam.trans.t0 >= .15) {   // 아이리스가 다 닫히면 방을 바꿈
-      cam.beat = { key: cam.trans.to, t0: tc, y0: null, open: tc }; cam.trans = null;
-    }
-    if (cam.trans) { cam.trans.to = want; return; }
-    if (want === cam.beat.key) return;
-    const cont = want === "car" || cam.beat.key === "car";   // 엘리베이터 따라가기: 이어지는 움직임이라 효과 없음
-    if (style === "cut" && !cont) { cam.trans = { to: want, t0: tc, from: cam.beat.key }; return; }
-    cam.beat = { key: want, t0: tc, y0: style === "pan" && !cont ? cam.y : null, prevSub: subNow };
-  }
-  function camY(tc, cs) {
-    const b = cam.beat, tgt = keyY(b.key, cs);
-    if (b.y0 == null) return tgt;
-    const dy = tgt - b.y0, D_ = panDur(dy), k = (tc - b.t0) / D_;
-    if (!dy || k >= 1) { b.y0 = null; return tgt; }
-    const q = ease5(k), d = Math.abs(dy) / RH;
-    if (d <= 2) return b.y0 + dy * q;
-    const sg = Math.sign(dy); return q < .5 ? b.y0 + sg * RH * 2 * q : tgt - sg * RH * 2 * (1 - q);   // 익스프레스: 화면상 두 층만 움직이고 중간 층은 건너뜀
-  }
-  function irisNow(tc) {
-    if (cam.trans) { const f = FOCUS[typeOf(cam.trans.from)]; return { f, r: sn(180 * (1 - (tc - cam.trans.t0) / .15)) }; }
-    const b = cam.beat;
-    if (b && b.open != null && tc - b.open < .21) return { f: FOCUS[typeOf(b.key)], r: sn(180 * ease((tc - b.open) / .21)) };
-    return null;
-  }
-
-  /* ---------- 자막 ---------- */
-  let subNow = "";
-  const who = f => `${f.shiny ? "✨" : ""}${EMO[f.animal]} ${aName(f.animal)}`;
-  const goMux = f => (f && f.mux && ctx.api.openTerminal ? f.mux : "");   // 완료 보고를 누르면 그 멀티플렉서(cmux)로 (앱에서만). 반환 = 표시 이름
-  const doneSub = f => { const n = aName(f.animal); return goMux(f) ? X(`✅ ${n}${josa(n, "이", "가")} 일을 마쳤어요 · 보고를 누르면 ${goMux(f)}로 이동`, `✅ ${n} is done · click the report to go to ${goMux(f)}`) : X(`✅ ${n}${josa(n, "이", "가")} 일을 마쳤어요 · 확인해 주세요`, `✅ ${n} is done · please check`); };   // 프로바이더는 보고 말풍선에(자막 한 줄에 안 들어감)
-  function subText(tc) {
-    const el = tc - shot.t0, f = shot.ask || (shot.ev && shot.ev.info);
-    switch (shot.k) {
-      case "ask": return shot.solved != null ? X("✅ 답변 완료! 다시 작업하러 가요", "✅ Answered! Back to work")
-        : X(`${who(f)}(${f.pname})${josa(f.pname, "이", "가")} 답을 기다려요`, `${who(f)} (${f.pname}) is waiting for you`);
-      case "askalt": return X(`❓ ${f.floor}F ${aName(f.animal)} 답 대기 ${mss(ctx.now() - f.since)} · ${goMux(f) ? `누르면 ${goMux(f)}로 이동` : "터미널 확인"}`, `❓ ${f.floor}F ${aName(f.animal)} waiting ${mss(ctx.now() - f.since)} · ${goMux(f) ? `click to go to ${goMux(f)}` : "check terminal"}`);
-      case "launch": if (!shot.ev.big) break;   // 평소 완료는 아래 보고 자막
-        return el < L_FLOOR ? X(`🎉 ${f.floor}F ${aName(f.animal)}(${f.pname}) 큰 일 완료!`, `🎉 ${f.floor}F ${aName(f.animal)} (${f.pname}) big one done!`)
-        : X(`🎆 옥상에서 축하 폭죽 · ${aName(f.animal)}(${f.pname})`, `🎆 Rooftop fireworks · ${aName(f.animal)} (${f.pname})`);
-      case "deliv": return dcM.sub(shot.ev, model.bySid.get(shot.ev.sid));
-      case "dispatch": {
-        if (!D) return "";
-        const T = dTimes(D), s = tc - D.t0, p = model.bySid.get(D.sid);
-        if (!p) return "";
-        if (s < T.rideAt) return X(`🤖 ${p.floor}F ${aName(p.animal)}${josa(aName(p.animal), "이", "가")} 서브 ${D.n}명을 출동시켜요`, `🤖 ${p.floor}F ${aName(p.animal)} sends out ${D.n} sub-agent${D.n > 1 ? "s" : ""}`);
-        if (s < T.meetAt) return X(`🛗 ${p.floor}F → 2F 회의실로 내려가요`, `🛗 ${p.floor}F → 2F meeting room`);
-        return wbSub(tc) || X(`📋 2F 회의실 · 서브 회의 ${p.ag.length}명`, `📋 2F meeting · ${p.ag.length} sub-agent${p.ag.length > 1 ? "s" : ""}`);
-      }
-    }
-    if (V) {
-      const n = aName(V.info.animal);
-      if (V.ph === "stay") return V.big ? (V.info.cheer && !cfg.hideText ? `👏 ${aName(V.info.animal)}: “${cut(V.info.cheer, 20)}”` : X("👏 사장님이 박수를 보내요", "👏 The boss applauds")) : doneSub(V.info);   // ✍️ AI 한마디가 있으면 그걸로
-      if (["fetch", "down", "open", "out"].includes(V.ph)) return X(`🛗 ${n}${josa(n, "이", "가")} 완료 보고하러 와요`, `🛗 ${n} is coming down to report`);
-    }
-    if (shot.k === "launch") return doneSub(shot.ev.info);   // 평소 완료인데 엘리베이터가 아직 바쁨
-    return "";
-  }
-
-  /* ---------- 🧑‍🏫 2F 회의실 화이트보드 (규칙은 WB 블록): 팀 수만큼 보드를 나눔 · 아기는 엘리베이터로 와서 앉고, 팀이 끝나면 지우고 떠남 ---------- */
-  const wbLab = t => { const f = model.bySid.get(t.sid); return { em: f ? EMO[f.animal] : "", fl: f ? f.floor + "F" : "", proj: f ? f.project : "", name: f ? aName(f.animal) : "" }; };
-  const wbSub = tc => WB.sub(wbT.list().filter(t => model.bySid.has(t.sid)), tc, X, wbLab, !!cfg.hideText);
-  function meetSeats(tc) {   // 자리: 1팀 3명 · 2팀 2명씩 · 3팀+ 1명씩(최대 4) — 일하는 아기 먼저
-    const present = wbT.list().filter(t => tc >= t.t0 && !(t.gone != null && tc >= t.gone) && model.bySid.has(t.sid));
-    const per = present.length <= 1 ? 3 : present.length === 2 ? 2 : 1, seats = [];
-    present.forEach(t => t.mem.slice().sort((a, b) => WB.isDone(a, tc) - WB.isDone(b, tc) || a.j - b.j).slice(0, per).sort((a, b) => a.j - b.j).forEach(m => seats.push({ T: t, m })));
-    seats.length = Math.min(4, seats.length);
-    seats.forEach((s, i) => { s.x = sn(84 + (i + .5) * (120 / seats.length)); });
-    return { present, seats };
-  }
-  /* ---------- ☕🍩 책상·건물 소품(#157): 큰 화면 저장 TINY "tiny"(출근 시각·도구 수)·TREAT "treat"(간식)를 5초마다 읽기만 ---------- */
-  const shared = { t: -99, tiny: null, treat: null };
-  function sharedNow(tc) {
-    if (!shared.tiny || Math.abs(tc - shared.t) > 5) { shared.t = tc; shared.tiny = TINY.load(ctx.store.get("tiny", "")); shared.treat = TREAT.load(ctx.store.get("treat", "")); }
-    return shared;
-  }
-  function tinyDesk(R, f, tc, anim, away) {
-    const S = sharedNow(tc), now = ctx.now(), dev = TINY.dev, fake = dev.has("desk"), E = TINY.ownS(S.tiny.s, f.sid) && S.tiny.s[f.sid].day === TINY.dayKey(now) ? S.tiny.s[f.sid] : null;   // 큰 화면이 꺼져 있어 새벽 4시 뒤 다시 잡지 못한 어제 기록은 안 씀
-    const run = Math.max(E ? now - E.t0 : Math.max(0, now - (+f.s.started || now)), fake ? 4500 : 0), tools = fake ? 520 : (E ? E.acc : 0) + (+f.s.tools || 0);
-    const on = ["work", "agents", "ask", "stall"].includes(f.kind);
-    const n = TINY.cups(f, Math.max(run, dev.has("cups") ? 3000 : 0));
-    R.cups.forEach((e, j) => sty(e, "display", j < n ? "block" : "none"));
-    sty(R.coat, "display", on && !away && run >= 3600 ? "block" : "none");   // 자리를 비우면(보고하러 감) 겉옷도 챙겨 감
-    const fg = TINY.flagOf(tools); sty(R.flag, "display", fg && f.kind !== "stall" ? "block" : "none");   // 멈춤 의심 "톡"(#155) 자리와 겹쳐 그동안만 숨김
-    if (fg && R.flag._k !== fg[1]) { R.flag._k = fg[1]; const b = R.flag.lastChild; b.textContent = fg[1]; b.style.background = fg[2]; }
-    /* 🍩 간식: 오늘 산 것(먹은 만큼 줄어든 그림) · 한 입 몸짓은 큰 화면만 */
-    const T = S.treat, td = TINY.dayKey(now);
-    let L = T.d === td && Object.prototype.hasOwnProperty.call(T.s, f.sid) ? T.s[f.sid] : [];
-    if (TREAT.dev.treat) { const i = R.r || 0, t0 = now - ((now + i * 4.5) % TREAT.DEV_CYC), k = TREAT.KINDS[i % 4].id; L = i % 2 ? [{ k, t: t0 }] : [{ k, t: t0 }, { k: TREAT.KINDS[(i + 1) % 4].id, t: t0 }]; }
-    const P = TREAT.plan(L, now, TREAT.dev.treat ? TREAT.BITES_DEV : TREAT.BITES);
-    R.snk.forEach((e, j) => { const q = P[j]; sty(e, "display", q ? "block" : "none"); if (!q) return;
-      const pp = WB.pix(TREAT.art(q.id, q.st), 2); if (e._u !== pp.url) { e._u = pp.url; e.src = pp.url; sty(e, "width", pp.w + "px"); sty(e, "height", pp.h + "px"); }
-      sty(e, "left", [99, 75][j] + "px"); sty(e, "top", (FY - 33 - pp.h + 2) + "px"); });   // 키보드(FY-33) 위에 가리지 않게
-    /* 🔋 로봇 배터리 · 🔌 충전 */
-    if (!R.bat) return;
-    const home = on && !away && f.kind !== "stall", lv = fake ? 0 : TINY.battery(run), chg = home && lv === 0;
-    sty(R.bat, "display", home ? "flex" : "none"); sty(R.bolt, "display", chg ? "block" : "none"); sty(R.out, "display", chg ? "block" : "none"); sty(R.cab, "display", chg ? "block" : "none");
-    if (home && R.bk !== lv) { R.bk = lv; [...R.bat.children].forEach((e, j) => sty(e, "background", j < lv ? (lv >= 3 ? "#3fbf5f" : lv === 2 ? "#e8b020" : "#e85050") : "transparent")); }
-    if (chg) { sty(R.bolt, "opacity", anim && Math.floor(tc * 2) % 2 ? ".35" : "1");
-      if (!R.ck) { R.ck = 1; const x0 = R.x - 24, y0 = FY - 39 - MS_UP, x1 = 37, y1 = FY - 11, Lf = Math.min(x0, x1) - 4, Tp = y0 - 4, w = Math.abs(x0 - x1) + 8, hh = y1 - Tp + 4;   // 로봇 왼쪽 등 → 책상 뒤로 내려가 콘센트
-        sty(R.cab, "left", Lf + "px"); sty(R.cab, "top", Tp + "px");
-        html(R.cab, `<svg width="${w}" height="${hh}" style="display:block;overflow:visible"><path d="M${x0 - Lf} ${y0 - Tp} C ${x0 - Lf - 14} ${y0 - Tp + 2}, ${x1 - Lf + 2} ${y1 - Tp - 20}, ${x1 - Lf} ${y1 - Tp}" fill="none" stroke="#2e2040" stroke-width="3" stroke-linecap="round"/><path d="M${x0 - Lf} ${y0 - Tp} C ${x0 - Lf - 14} ${y0 - Tp + 2}, ${x1 - Lf + 2} ${y1 - Tp - 20}, ${x1 - Lf} ${y1 - Tp}" fill="none" stroke="#6a6a88" stroke-width="1" stroke-linecap="round"/></svg>`); } }
-  }
-  function tinyBoss(BR, tc, anim) {
-    const now = ctx.now(), dev = TINY.dev;
-    /* ☂️ 사장님 우산 + (비·눈이면) 직원 층 수만큼(최대 4, 동물마다 겉옷 색) */
-    const wk = dev.has("rain") ? 85 : pwM.wk(), ans = wk >= 80 ? model.staff.map(f => f.animal).slice(0, 4) : [], uk = (wk >= 80 ? "r" : "c") + ans.join();
-    if (BR.umb._k !== uk) { BR.umb._k = uk;
-      html(BR.umb, ["#34457f"].concat(ans.map(a => TINY.COAT[a] || "#7a7f8c")).map((c, j) => `<i style="position:absolute;left:${1 + j * 3}px;bottom:7px;width:3px;height:${12 + (j * 5) % 7}px;background:${c};border:1px solid #2e2040;border-bottom:0;border-radius:3px 3px 0 0"></i>`).join("")
-        + `<b style="position:absolute;left:0;bottom:0;width:16px;height:9px;background:#9a8ab8;border:2px solid #2e2040;box-sizing:border-box"></b>${wk >= 80 ? '<u style="position:absolute;left:-3px;bottom:-3px;width:22px;height:3px;background:#7ab8e8;opacity:.75"></u>' : ""}`); }
-    /* 🔦 22~6시, 3~4분마다 12초 동안 사장실 바닥을 지나감(책상 뒤) · 움직임 줄이기면 화분 옆에 서서 문 쪽을 비춤 · 질문 알림 중엔 숨음 */
-    const off = () => { sty(BR.cat, "display", "none"); sty(BR.beam, "display", "none"); };
-    if (!(dev.has("night") || TINY.night(new Date(now * 1000))) || shot.k === "askalt") return off();
-    const per = dev.has("night") ? 16 : TINY.PERIOD, cyc = Math.floor(now / per), u = (now % per) / TINY.PASS, walk = anim && u < 1, ltr = cyc % 2 === 1;
-    if (anim && !walk) return off();
-    let x = 201, left = false, art = TINY.ART.catA;   // 정지: 우산 꽂이 오른쪽 자판기 앞
-    if (walk) { x = ltr ? lerp(-24, 214, u) : lerp(214, -24, u); left = !ltr; art = Math.floor(u * TINY.PASS * 4) % 2 ? TINY.ART.catB : TINY.ART.catA; }
-    const pp = WB.pix(art, 2), top = FY - pp.h + 1, xl = Math.round(x - pp.w / 2);
-    if (BR.cat._u !== pp.url) { BR.cat._u = pp.url; BR.cat.src = pp.url; sty(BR.cat, "width", pp.w + "px"); sty(BR.cat, "height", pp.h + "px"); }
-    sty(BR.cat, "display", "block"); sty(BR.cat, "left", xl + "px"); sty(BR.cat, "top", top + "px"); sty(BR.cat, "transform", left ? "scaleX(-1)" : "");
-    const bw = walk ? 54 : 27, bh = 20, by = Math.round(top + 19 - bh / 2);
-    sty(BR.beam, "display", "block"); sty(BR.beam, "top", by + "px"); sty(BR.beam, "height", bh + "px"); sty(BR.beam, "width", bw + "px"); sty(BR.beam, "left", (left ? xl + 2 - bw : xl + pp.w - 2) + "px"); sty(BR.beam, "transform", left ? "scaleX(-1)" : "");
-  }
-  function drawMeet(MR, tc, T, anim, ms, dTrans) {   // 반환: 움직이는 중(빠른 루프)
-    const still = !anim, blink = anim && (T % 3.7) < .14, hop = anim ? Math.abs(Math.sin(T * 7)) : 0, wk = anim ? Math.floor(T * 4) % 2 : 0;
-    html(MR.wb, WB.render(WB.cols(ms.present, tc, 0, 201), tc, { lh: 13, pt: 1, sc: 1, H: 66, still, hide: !!cfg.hideText, en: en(), lab: wbLab }));
-    /* 지운 자리 구석에 ♥/★ 낙서(7초) */
-    const er = wbT.list().filter(t => t.ee != null && tc >= t.ee && tc < t.dood).sort((a, b) => b.ee - a.ee)[0];
-    if (er) { const a = fnv(er.sid) % 2 ? WB.ART.star : WB.ART.heart; html(MR.dood, WB.img(a, 1, 0, 0, `opacity:${(still ? 1 : clamp((tc - er.ee) / .4, 0, 1)).toFixed(2)}`));
-      sty(MR.dood, "left", (196 - (fnv(er.sid) % 3) * 10) + "px"); sty(MR.dood, "top", "63px"); sty(MR.dood, "display", "block"); }
-    else sty(MR.dood, "display", "none");
-    MR.seat.forEach(s => { hide(s.a); sty(s.ch, "display", "none"); sty(s.d, "display", "none"); sty(s.e, "display", "none"); });
-    sty(MR.yawn, "display", "none");
-    let nDlv = 0;   // ✉️ 봉투를 건네러 간 아기는 아직 도넛을 안 가져감
-    ms.seats.forEach((s, i) => {
-      const m = s.m, Tm = s.T, q = MR.seat[i], f = model.bySid.get(Tm.sid);
-      if (!f || dTrans === Tm.sid) return;   // 엘리베이터를 타고 오는 중(출동 샷이 그림)
-      const u = tc - (Tm.t0 + .15 + m.j * .35), v = Tm.leave != null ? tc - (Tm.leave + m.j * .3) : -1;
-      let x = s.x, seated = false, walk = false, op = 1;
-      if (still) { if (v >= 0) return; seated = true; }
-      else if (v >= 0) { if (v < 1) { x = lerp(s.x, EX, v); walk = true; } else if (v < 1.3) { x = EX; op = 1 - (v - 1) / .3; } else return; }
-      else if (u < 0) return; else if (u < .3) { x = EX; op = u / .3; } else if (u < 1.3) { x = lerp(EX, s.x, u - .3); walk = true; } else seated = true;
-      const d = WB.isDone(m, tc), just = d && anim && tc - m.doneAt < .9, yawning = anim && WB.yawn(Tm, tc) === m;
-      /* ✉️ 결과 봉투(#157, 큰 화면 #147): 이 창이 끝나는 걸 본 아기만 — ✓ 깡충 뒤 봉투를 들고 엘리베이터 앞까지 가서(부모 층으로) 건네고 돌아옴 · 정적이면 자리에 봉투만 잠깐 */
-      const du = seated && m.doneAt > 0 ? tc - m.doneAt - WB.TM.just : -9, dlv = du >= (anim ? 0 : -WB.TM.just) && du < WB.TM.dlv, ex = EX - 18;
-      let env = false; if (dlv) nDlv++;
-      if (dlv && anim) { sty(q.ch, "display", "block"); sty(q.ch, "left", (s.x - q.ch.bw / 2) + "px"); seated = false; walk = du < 1 || du >= 1.8; x = du < 1 ? lerp(s.x, ex, du) : du < 1.8 ? ex : lerp(ex, s.x, (du - 1.8) / 1); env = du < 1.4; }
-      const o = { baby: 1, eyes: yawning || (d && !just && seated) ? "c" : blink ? "c" : "o" }; if (just) { o.arms = "u"; o.mouth = "o"; } if (yawning) o.mouth = "o";
-      if (env) { o.arms = "r"; sty(q.e, "display", "block"); sty(q.e, "left", Math.round(x + (du < 1 ? 6 : 9)) + "px"); sty(q.e, "top", (FY - 33 - (du >= 1 && Math.floor(tc * 6) % 2 ? 3 : 0)) + "px"); }
-      else if (dlv && !anim) { sty(q.e, "display", "block"); sty(q.e, "left", (s.x + 3) + "px"); sty(q.e, "top", (FY - 36 - MS_UP) + "px"); }
-      if (seated) {
-        o.seated = 1; const sp = sprOf(f, o, 2), c = q.ch, bw = Math.round(sp.w * .8 / 2) * 2 + 10, ct = FY - 12 - MS_UP - sp.h + 6, hh = FY - 24 - ct, ck = bw + "|" + ct;   // 🪑 등받이 = 귀 높이, 폭 = 아기 폭에 맞춤(큰 화면 #159와 같은 규칙)
-        if (c._k !== ck) { c._k = ck; c.bw = bw; sty(c, "top", ct + "px"); sty(c, "width", bw + "px"); sty(c, "height", hh + "px"); sty(c.back, "width", bw + "px"); sty(c.back, "height", hh + "px"); sty(c.cu, "width", (bw - 12) + "px"); sty(c.cu, "height", (hh - 11) + "px"); }
-        sty(c, "display", "block"); sty(c, "left", (s.x - bw / 2) + "px");
-        show(q.a, sp, s.x, FY - 12 - MS_UP, { dy: just ? -Math.round(hop * 2) * 2 : 0, z: 5, op: 1 });
-        if (d && !just && !dlv) { const ds = WB.pix(WB.ART.dn, 2); if (q.d._u !== ds.url) { q.d._u = ds.url; q.d.src = ds.url; } sty(q.d, "width", ds.w + "px"); sty(q.d, "height", ds.h + "px"); sty(q.d, "display", "block"); sty(q.d, "left", (s.x + 3) + "px"); sty(q.d, "top", (FY - 39 - MS_UP) + "px"); }
-        if (yawning) { sty(MR.yawn, "display", "block"); sty(MR.yawn, "left", (s.x + 12) + "px"); sty(MR.yawn, "top", (FY - 54 - MS_UP - Math.round(((tc - Tm.t0) % 20) * 2)) + "px"); }
-      } else { o.legs = walk ? (wk ? "a" : "b") : "s"; show(q.a, sprOf(f, o, 2), x, FY - 3, { dy: walk && wk ? -2 : 0, op, z: 10 }); }
-    });
-    /* 도넛 상자: 끝낸 아기가 하나씩 가져감 */
-    const dl = Math.min(3, Math.max(0, 3 - ms.present.reduce((n, t) => n + WB.doneN(t, tc), 0) + nDlv));
-    html(MR.dbox, `<div style="position:relative;width:21px;height:6px;background:#ffb3c8;border:2px solid #4a3560">${[0, 1, 2].map(i => i < dl ? `<i style="position:absolute;left:${1 + i * 6}px;top:-4px;width:5px;height:4px;background:#ff8ab0;border:1px solid #7a4a2a;border-radius:2px"></i>` : "").join("")}</div>`);
-    sty(MR.dbox, "display", ms.present.length ? "block" : "none");
-    sty(MR.tag, "display", ms.present.length || er ? "none" : "");   // 회의 중엔 방 이름표를 숨겨 보드를 키움
-    sty(MR.bub, "display", "none");
-    return ms.present.length > 0 || !!er;
-  }
-
-  /* ---------- 한 프레임 ---------- */
-  function draw(T, anim) {
-    const tc = clockT(), still = !anim;
-    if (look && tc - look.t >= LOOK_SEC) look = null;   // 조작이 없으면 자동 카메라로(밀린 이벤트는 아래 direct가 처리)
-    direct(tc);
-    if (anim) stepVisitor(tc); else { V = null; reports.length = 0; }
-    if (D && tc - D.t0 >= dTimes(D).end) D = null;
-    const cs = anim ? carState(tc) : { y: yOfRoom(NR - 1), door: 0, dir: "" };
-    camStep(tc, cs, still);
-    const cy = sn(camY(tc, cs)); cam.y = cy;
-    sty(world, "transform", `translateY(${-cy}px)`);
-    rooms.forEach(R => sty(R.p, "display", RT(R.r) < cy + RH && RT(R.r + 1) > cy ? "block" : "none"));
-    const vis = R => RT(R.r) < cy + RH && RT(R.r + 1) > cy;
-    const blink = anim && (T % 3.7) < .14, hop = anim ? Math.abs(Math.sin(T * 7)) : 0, wk = anim ? Math.floor(T * 4) % 2 : 0, mot = anim ? 1 : 0;
-    const el = tc - shot.t0;
-    const sv = anim ? V : staticVisitor(tc), vk = sv ? tc - sv.t : 0, ph = sv ? sv.ph : "";
-    const dU = D ? tc - D.t0 - dTimes(D).a : null;
-    /* 직원 층 */
-    rooms.forEach(R => {
-      if (R.type !== "staff") return;
-      const f = model.bySid.get(R.key) || R.f;
-      /* 😴 쉼 깊이·상태 전환은 화면 밖 층도 따라감 — 깨어난 순간을 본 경우에만 ❗(카메라가 돌아왔을 때 늦은 화들짝 없게, 큰 화면 napBig.off와 같은 뜻) */
-      if (R.napK !== f.kind) { if (R.napK === "idle" && R.deep && f.kind !== "stall" && vis(R)) R.wake = tc; R.napK = f.kind; }
-      if (f.kind === "idle") { const now = ctx.now(); R.napSt = NAP.stage(Math.max(0, now - (f.s.status === "done" ? (f.s.since || now) + 300 : f.s.since || now))); R.deep = R.napSt > 0; } else R.deep = false;
-      if (!vis(R)) return;
-      const o = { seated: 1, eyes: blink ? "c" : "o" };
-      let dy = 0, bub = null, typing = (f.kind === "work" || f.kind === "agents") && !pwM.dead(), sp = false;
-      if (f.kind === "stall" || f.kind === "idle") typing = false;   // 💤 멈춤 의심 톡톡 · 😴 쉬는 단계는 아래(말풍선이 없을 때)
-      if (f.kind === "done") typing = false;
-      const solved = (shot.k === "ask" || shot.k === "askalt") && shot.ask.sid === f.sid && shot.solved != null;
-      if (f.kind === "ask" && !solved) { typing = false; o.arms = "r"; dy = -Math.round(Math.abs(Math.sin(T * 4)) * 2) * U * mot; sp = true;
-        bub = look ? [`${askIco(f.ask)} ${esc(cut(f.note || X("확인이 필요해요", "Needs your input"), 17))}`, 6, 42] : [`${askIco(f.ask)} ${esc(cut(f.note || X("확인이 필요해요", "Needs your input"), 17))}${f.guess ? " " + X("(추정)", "(guess)") : ""}<span class="f">⌨️ ${f.ask === "permission" ? X("터미널에서 허락해 주세요", "Please approve in the terminal") : X("터미널에서 답해 주세요", "Please answer in the terminal")}</span>`, 6, 22]; }
-      if (solved) { typing = false; o.arms = "u"; o.mouth = "o"; dy = -Math.round(hop * 4) * U; sp = true; bub = [X("고마워요! 바로 실행할게요 🚀", "Thanks! On it 🚀"), 24, 30]; }
-      if (shot.k === "launch" && shot.ev.big && shot.ev.info.sid === f.sid && el < L_ROOF) { typing = false; o.arms = "u"; o.mouth = "o"; dy = -Math.round(hop * 4) * U; sp = true; bub = [X("🎉 다 했어요!", "🎉 All done!") + (TEST_MARK[f.s.test] || ""), 84, 36]; }
-      if (D && D.sid === f.sid && dU >= -.2 && dU < 2.4) { typing = false; o.arms = "r"; bub = [X(`🤖 서브 ${D.n}명 출동!`, `🤖 ${D.n} subs, go!`), 6, 36]; }
-      const pq = !bub && f.kind !== "ask" && f.kind !== "stall" ? pwM.staff(R, f) : null; if (pq) { Object.assign(o, pq.o); if (pq.say) bub = [pq.say, 6, 42]; }   // 정전·리셋
-      const rx = f.kind === "idle" && !bub ? dcM.restX(f) : null;
-      /* 😴 쉬는 단계(#155, 큰 화면 NAP과 같은 규칙): ☕ 한 모금 → 꾸벅(Z·쿵) → 엎드려 쿨쿨(🫧) · 깊이 쉬다 일하면 ❗ 화들짝 · 💤 멈춤 의심은 모니터 톡톡 */
-      let lab = null, zOn = 0, sip = false;
-      const uw = tc - (R.wake || -9), free = !bub && !pq && rx == null && !(V && V.info.sid === f.sid);   // 정전 놀람·리셋 기지개가 먼저
-      if (free && uw < 1.2) { typing = false; Object.assign(o, { eyes: "o", mouth: "o", arms: "u" }); dy = -Math.round(Math.sin(clamp(uw / .5, 0, 1) * Math.PI) * 2) * U * mot; lab = ["❗", R.x - 42, FY - 66]; }
-      else if (free && f.kind === "stall") {
-        const bt = anim ? Math.floor(T * 2.5) % 4 : 3, tap = bt < 2; o.arms = tap ? "r" : "";
-        if (tap || !anim) lab = [anim ? X("톡", "tap") : X("톡톡", "tap"), R.x + 81 + (bt === 1 ? 3 : 0), FY - 69 - (bt === 1 ? 3 : 0)];   // 모니터 오른쪽 옆(위는 AI 보드)
-      } else if (free && f.kind === "idle") {
-        const st = R.napSt;
-        if (st === 0) { const v = anim ? (tc + fnv(f.sid) % 9) % 9 : 9; sip = v < 1.7; o.eyes = sip ? "c" : o.eyes; }   // ☕ 가끔 한 모금
-        else if (st === 2) { Object.assign(o, { eyes: "c", mouth: "", arms: "" }); dy = 6 + MS_UP; zOn = 2; const b = anim ? (Math.sin(tc * 1.6 + fnv(f.sid)) + 1) / 2 : .5; lab = ["🫧", R.x + 15, FY - 39, Math.round(8 + b * 6)]; }   // 엎드림: 의자에서 책상으로 푹
-        else { const v = anim ? (tc + fnv(f.sid) % 8) % 8 : 0, drop = v >= 6 && v < 6.3, jerk = v >= 6.3 && v < 7;
-          Object.assign(o, { eyes: jerk ? "o" : "c", mouth: jerk ? "o" : "", arms: "" }); dy = drop ? 2 * U : !jerk && anim && Math.floor(tc * 1.2) % 2 ? U : 0; zOn = jerk ? 0 : 1;
-          if (drop) lab = [X("쿵", "bonk"), R.x - 39, FY - 54]; }
-      }
-      R.z.forEach((z, i) => { if (!zOn) { sty(z, "display", "none"); return; } const big = zOn === 2, p = anim ? ((T * (big ? .3 : .45) + i / 3) % 1) : i * .3;
-        sty(z, "display", "block"); sty(z, "left", Math.round(R.x + (big ? 27 : 21) + p * 12 + i * 6) + "px"); sty(z, "top", Math.round(FY - (big ? 60 : 66) - MS_UP - p * 21) + "px"); sty(z, "opacity", String(1 - p * .8)); sty(z, "fontSize", Math.round((big ? 14 : 12) + p * 8) + "px"); });
-      sty(R.nlab, "display", lab ? "block" : "none"); if (lab) { txt(R.nlab, lab[0]); sty(R.nlab, "left", lab[1] + "px"); sty(R.nlab, "top", lab[2] + "px"); sty(R.nlab, "fontSize", (lab[3] || 12) + "px"); }
-      { const ml = sip ? Math.round(Math.sin(Math.min(1, ((tc + fnv(f.sid) % 9) % 9) / .5) * Math.PI / 2) * (4 + MS_UP / U)) * U : 0;   // 잔을 입까지
-        sty(R.mug, "top", (FY - 52 - ml) + "px"); sty(R.mug, "left", (sip ? R.x + 15 : R.x + 36) + "px"); }   // 🎨 쉴 때는 좋아하는 소품 앞에 서서(하트)
-      if (V && V.info.sid === f.sid && !["fetch", "home"].includes(V.ph)) hide(R.actor);   // 1층에 보고하러 가 있음
-      else if (rx != null) show(R.actor, sprOf(f, { eyes: "c", mouth: anim && Math.floor(T / 2) % 3 === 0 ? "o" : "" }), rx, FY - 3, { z: 11 });
-      else { const pz = pkM.pose(R.key, o, anim, R.r - 1), s = sprOf(f, o); show(R.actor, s, R.x + Math.round(pz.dx), FY - 12 - MS_UP, { dy: dy + Math.round(pz.dy), rot: pz.rot ? Math.round(pz.rot) : 0, z: 8 }); pkM.after(R, R.actor, s, BYID[f.animal], Object.assign({ prov: f.pk, shiny: f.shiny }, o), pz, anim); }   // 👆 클릭 반응 몸짓
-      dcM.draw(R, f, T, tc, anim, rx != null ? rx : R.x, rx != null);
-      tinyDesk(R, f, tc, anim, !!(V && V.info.sid === f.sid && !["fetch", "home"].includes(V.ph)));   // ☕🧥🚩🔋🍩(#157)
-      const fast = anim && pkM.fast(R.key) ? 3 : 1;   // 모니터 "타자 빨라짐" · 카페인
-      R.hands.forEach((hd, k) => { sty(hd, "display", typing ? "block" : "none"); sty(hd, "marginTop", (mot && typing && (Math.floor(T * 4 * fast) + k) % 2 ? -U : 0) + "px"); });
-      R.lns.forEach((l, k) => { const s = Math.floor(T * 2 * fast * fast) * mot * (typing ? 1 : 0) + k * 7; sty(l, "display", f.kind === "idle" ? "none" : "block"); sty(l, "width", (9 + (s * 37 % 27)) + "px"); sty(l, "left", (3 + ((s * 13) % 3) * 3) + "px"); sty(l, "background", ["#7dff9c", "#ffd23f", "#5aa8ff", "#ff9ad0", "#7dff9c"][(k + s) % 5]); });
-      if (bub) { bubble(R.bub, bub[0], bub[1], bub[2] - MS_UP, R.x - bub[1] - 9); sty(R.bub, "maxWidth", (W - 6 - bub[1]) + "px"); } else sty(R.bub, "display", "none");
-      const hot = f.kind === "ask" && pkM.askHot(R.key); if (R.bub.classList.contains("hot") !== hot) R.bub.classList.toggle("hot", hot);   // 질문 중 직원을 누르면 말풍선 강조
-      setAge(R.bub, f.kind === "ask" && bub ? ageCls(ctx.now() - (f.since || ctx.now())) : "");   // ⏱ 오래 기다린 질문은 테두리 주황 → 빨강
-      sty(R.tag, "display", bub && bub[2] < 30 ? "none" : "");   // 큰 말풍선이 뜨면 방 이름표는 숨김(자막이 대신 설명)
-      R.spk.forEach((e, i) => { const on = f.shiny && sp; sty(e, "display", on ? "block" : "none"); if (on) { const P = [[-36, -66], [27, -72], [33, -45]][i]; sty(e, "left", (R.x + P[0]) + "px"); sty(e, "top", (FY + P[1] - MS_UP) + "px"); } });
-      if (R.leds) R.leds.forEach((e, q) => sty(e, "background", (Math.floor(T * 1.5 * mot) + q) % 2 ? "#7dff9c" : "#ffd23f"));
-      /* ✍️ 단계 칩 · AI 보드(로비는 3줄: 4줄이면 지금 할 일 근처만) */
-      const st_ = f.step && ["work", "agents", "ask"].includes(f.kind) ? f.step : null, tagOn_ = R.tag.style.display !== "none";
-      sty(R.stp, "display", st_ && tagOn_ ? "" : "none");
-      if (st_ && tagOn_) { txt(R.stp, `${st_.step}/${st_.total}`); sty(R.stp, "background", st_.step === st_.total ? "#c9940f" : "#34457f"); sty(R.stp, "left", (5 + R.tag.offsetWidth + 3) + "px"); }
-      if (R.aiW) { const Bd = aiT.get(f.sid), off = aibOff(f.s, f.kind), now = ctx.now();
-        const lk = !!look;   // 둘러볼 때는 이름표 아래 정보 줄이 보드 윗줄을 덮으므로 2줄만 아래로
-        html(R.aiW, Bd ? WB.aiRender(Bd, tc, { x: 1, w: 150, lh: 13, pt: lk ? 15 : 0, rows: lk ? 2 : 3, still, hide: !!cfg.hideText, an: f.animal, sc: 1, H: 40, erase: off != null && now >= off ? (now - off) / AIB_ERASE : null }) : "");
-        if (Bd && WB.aiStretch(Bd, tc, still) && !bub && (f.kind === "work" || f.kind === "agents" || f.kind === "done")) {   // 마지막 ✓ → 기지개
-          const s2 = sprOf(f, { seated: 1, arms: "u", eyes: "c" }); show(R.actor, s2, R.x, FY - 12 - MS_UP, { dy: -U });
-        } }
-    });
-    /* 사장님 (1F) */
-    const BR = rooms[NR - 1];
-    {
-      const alt = shot.k === "askalt", clap = sv && ph === "stay" && sv.big, nod = sv && ph === "stay" && !sv.big;
-      const drn = !sv && !alt ? drM.note() : null;   // 📋 일보 알림: 종이를 들고 있음(질문·보고가 먼저, 정전·리셋 몸짓이 있으면 그쪽)
-      const doze = !sv && !model.working && shot.k === "idle" && !drn;
-      const cofK = (tc % 28) - 20, cof = anim && !sv && !doze && !alt && !drn && shot.k === "idle" && cofK >= 0 && cofK < 1.7;
-      const typing = !clap && !doze && !cof && !alt && !drn && model.working > 0 && !pwM.dead();
-      const ty = anim ? Math.floor(T * 2) % 2 : 0;
-      const sd0 = anim && typing ? Math.floor(T) : 0;
-      BR.lns.forEach((l, j) => { const sd = sd0 + j * 7, on = typing || cof || alt; sty(l, "display", on || doze ? "block" : "none"); sty(l, "width", (doze ? 6 : 9 + (sd * 37 % 27)) + "px"); sty(l, "left", (3 + ((sd * 13) % 3) * 3) + "px");
-        sty(l, "background", doze ? "#3a4a6a" : ["#7dff9c", "#ffd23f", "#5aa8ff", "#ff9ad0", "#7dff9c"][(j + sd) % 5]); });
-      let bp = { seated: 1, eyes: blink ? "c" : "o" }, bdy = 0;
-      if (clap) { bp = { seated: 1, arms: "u", mouth: "o", eyes: "o" }; bdy = -Math.round(hop * 4) * U; }
-      const dn = nod && anim && Math.floor(vk * 2.5) % 2;
-      if (nod) { bp = { seated: 1, eyes: dn ? "c" : "o" }; bdy = dn ? 2 * U : 0; }   // 가볍게 끄덕 + 👍
-      sty(BR.nod, "display", nod ? "block" : "none"); if (nod) sty(BR.nod, "marginTop", (dn ? U : 0) + "px");
-      if (cof) bp = { seated: 1, eyes: "c" };
-      if (doze) { bp = { seated: 1, eyes: "c" }; bdy = anim && Math.floor(T * 1.2) % 2 ? U : 0; }
-      if (alt) bp = { seated: 1, arms: "r", eyes: blink ? "c" : "o" };
-      const pq = !sv && !alt ? pwM.boss(T, anim) : null;   // 정전 당황 · 리셋 만세
-      if (pq) { bp = pq.p; bdy = 0; }
-      if (drn && !pq) { bp = { seated: 1, arms: "r", specs: 1, eyes: blink ? "c" : "o" }; bdy = 0; }
-      sty(BR.paper, "display", drn && !pq ? "block" : "none"); if (drn) sty(BR.paper, "top", (FY - 70 - MB_UP + (anim && Math.floor(T * 2) % 2 ? U : 0)) + "px");
-      bossNow = doze ? "doze" : cof ? "coffee" : "work";
-      { const bz = pkM.pose("boss", bp, anim, NR - 2), bsp = bossSpr(bp); show(BR.actor, bsp, 45 + (pq ? pq.dx : 0) + Math.round(bz.dx), FY - 12 - MB_UP, { dy: bdy + Math.round(bz.dy), z: 8, rot: bz.rot ? Math.round(bz.rot) : 0 }); pkM.after(BR, BR.actor, bsp, BOSS, Object.assign({ boss: 1 }, bp), bz, anim);
-      /* ⌨️ 타자 · 🐾 한가할 땐 두 손을 책상 위에 두고 7초마다 1.8초 꼼지락(톡톡 ↔ 비비기, 큰 화면 #148과 같은 박자) · 졸 땐 가만히 · 커피·보고·질문·일보·정전 땐 숨김(#155) */
-      const paw = !typing && !clap && !nod && !cof && !alt && !drn && !pq && !(bz.R && tc - bz.R.t0 < bz.R.dur) && bz.W2 == null, fid = anim && (typing || paw) && !doze && tc % 7 < 1.8 ? Math.floor(tc / 7) % 2 : -1;   // 타자 중에도 7초마다 잠깐 손을 쉬며 꼼지락
-      BR.hands.forEach((h, j) => { sty(h, "display", typing || paw ? "block" : "none"); if (!(typing || paw)) return;
-        const tap = fid === 0 && (Math.floor(tc * 6) + j) % 2, rub = fid === 1 && Math.floor(tc * 5) % 2 ? (j ? -U : U) : 0;
-        sty(h, "marginTop", ((typing && fid < 0 && (ty + j) % 2) || tap ? -U : 0) + "px"); sty(h, "marginLeft", rub + "px"); }); }   // 👆
-      const lift = cof ? Math.round(Math.sin(Math.min(1, cofK / .5) * Math.PI / 2) * (4 + MB_UP / U)) * U : 0;   // 의자로 올라간 입까지
-      sty(BR.mug, "top", (FY - 52 - lift) + "px"); sty(BR.mug, "left", (cof ? 60 : 81) + "px");
-      BR.z.forEach((z, i) => { if (!doze) { sty(z, "display", "none"); return; } const p = anim ? ((T * .45 + i / 3) % 1) : i * .3;
-        sty(z, "display", "block"); sty(z, "left", Math.round(66 + p * 12 + i * 6) + "px"); sty(z, "top", Math.round(FY - 84 - MB_UP - p * 24) + "px"); sty(z, "opacity", String(1 - p * .8)); sty(z, "fontSize", Math.round(12 + p * 8) + "px"); });
-      tinyBoss(BR, tc, anim);   // ☂️🔦(#157)
-      if (alt) { const f = shot.ask, n = aName(f.animal); bubble(BR.bub, X(`❓ ${f.floor}F ${n}${josa(n, "이", "가")} 기다려요`, `❓ ${f.floor}F ${n} is waiting`), 12, 27 - MB_UP, 24); }
-      else if (pq && pq.say) bubble(BR.bub, pq.say, 30, 27, 14);
-      else if (drn && drM.age(tc) < 8) bubble(BR.bub, drn.kind === "morning" ? X("좋은 아침! ☀️", "Morning! ☀️") : X("일보 나왔어요!", "Report's ready!"), 84, 36, 10);
-      else sty(BR.bub, "display", "none");
-      sty(BR.tag, "display", alt ? "none" : "");
-      /* 완료 보고하러 온 직원 */
-      BR.cf.forEach(c => sty(c, "display", "none"));
-      let bubOn = false;
-      const shown = sv && (ph === "open" ? vk > VDUR.open * .4 : ph === "in" ? vk < VDUR.in * .5 : ["out", "stay", "back"].includes(ph));
-      if (!shown) hide(BR.vis);
-      else {
-        const c = sv.info, walk = ph === "out" || ph === "back", x = ph === "out" ? lerp(EX, TX, vk / VDUR.out) : ph === "back" ? lerp(TX, EX, vk / VDUR.back) : ph === "stay" ? TX : EX;
-        const o = { legs: walk ? (wk ? "a" : "b") : "s", eyes: blink ? "c" : "o" };
-        if (ph === "stay" && sv.big) { o.arms = "u"; o.mouth = "o"; }
-        const vdy = walk ? (wk ? -U : 0) : ph === "stay" && sv.big ? -Math.round(hop * 5) * U : 0;
-        const hx = sn(x);
-        show(BR.vis, sprOf(c, o), hx, FY - 3, { dy: vdy, rot: walk && anim ? (wk ? 3 : -3) : 0, z: 20 });
-        if (ph === "stay") {
-          bubOn = true; BR.vbub.className = "bub rep"; sty(BR.vbub, "top", "12px"); sty(BR.vbub, "background", "#fff6d0");
-          html(BR.vbub, `<span class="chip" style="background:${sv.big ? "#ff6b8a" : "#3fa35a"}">${sv.big ? "🎉 " + X("큰 일 완료!", "Big one done!") : "✅ " + X("완료 보고", "Done")}${TEST_MARK[c.s && c.s.test] || ""} ${esc(cut(c.project, 14))}</span><span class="ft2">${c.run ? "⏱ " + esc(C.fmt(c.run)) + " · " : ""}${esc(aName(c.animal))} · ${esc(c.pname)} · ${c.floor}F</span>${goMux(c) ? `<span class="ft2 go">↗ ${X(`${goMux(c)}로 이동`, `Go to ${goMux(c)}`)}</span>` : ""}`);
-          if (goMux(c)) { BR.vbub.dataset.act = "go"; BR.vbub.dataset.sid = c.sid; } else delete BR.vbub.dataset.act;   // 👆 보고 말풍선을 누르면 그 cmux 세션으로
-          sty(BR.vbub, "display", "block");   // 글이 길면(영어 등) 창 안에 들어오게 왼쪽으로 당김
-          const bl = sn(Math.max(6, Math.min(78, W - 3 - BR.vbub.offsetWidth)));
-          sty(BR.vbub, "left", bl + "px"); if (BR.vbub._tx !== hx - bl - 6) { BR.vbub._tx = hx - bl - 6; BR.vbub.style.setProperty("--tx", BR.vbub._tx + "px"); }
-          if (anim && sv.big && vk < 3) BR.cf.forEach((cc, i) => { const a = (i / 18) * Math.PI * 2, s2 = 30 + (i % 4) * 14; sty(cc, "display", "block"); sty(cc, "left", sn(hx + Math.cos(a) * s2 * vk * 1.1) + "px"); sty(cc, "top", sn(FY - 48 + Math.sin(a) * s2 * vk * .7 + 60 * vk * vk) + "px"); });
-        }
-      }
-      sty(BR.vbub, "display", bubOn ? "block" : "none"); if (!bubOn) delete BR.vbub.dataset.act;
-      if (bubOn) sty(BR.tag, "display", "none");
-    }
-    /* 엘리베이터 카 · 층 표시(그 층에 있으면 nF, 아니면 카가 있는 쪽 화살표) */
-    const dw = Math.max(3, sn(24 * (1 - cs.door)));
-    sty(car, "top", Math.round(cs.y) + "px"); sty(dl, "top", Math.round(cs.y) + "px"); sty(dr, "top", Math.round(cs.y) + "px");
-    sty(dl, "width", dw + "px"); sty(dr, "width", dw + "px"); sty(dr, "left", (270 - dw) + "px");
-    rooms.forEach(R => {
-      if (!R.lamp || !vis(R)) return;
-      const d = cs.y - yOfRoom(R.r), here = Math.abs(d) < RH / 2;
-      txt(R.lamp, pwM.dead() ? "--" : here ? floorOfIdx(R.r) + "F" : d < 0 ? "▲" : "▼");   // 정전 땐 꺼짐
-      sty(R.lamp, "color", pwM.dead() ? "#5a5070" : here ? "#7dff9c" : "#a99bc8");
-    });
-    /* 아기(서브에이전트): 출동 샷이면 엘리베이터를 타고 오고, 아니면 회의실(🧑‍🏫 화이트보드 · 자리)에서 */
-    const MR = rooms[NR - 2], my = RT(NR - 2);
-    const ms = meetSeats(tc), dTrans = D && anim && dU - dTimes(D).ride + .8 < 4.4 ? D.sid : null;
-    babies.forEach(hide);
-    if (dTrans) {
-      const T_ = dTimes(D), p = model.bySid.get(D.sid), fy = RT(T_.fr), dSeat = ms.seats.filter(s => s.T.sid === D.sid);
-      if (p) for (let k = 0; k < D.n; k++) {
-        const xs = [189, 207, 171][k], xin = [237, 255, 246][k], xseat = dSeat[k] ? dSeat[k].x : [117, 153, 189][k], v = dU - T_.ride + .8;
-        let s = null;
-        if (dU < .2) s = null;
-        else if (dU < .6) s = { x: xs, yb: fy + FY - 3, pop: (dU - .2) / .4 };
-        else if (dU < .9) s = { x: xs, yb: fy + FY - 3 };
-        else if (dU < 1.8) s = { x: lerp(xs, xin, (dU - .9) / .9), yb: fy + FY - 3, walk: 1 };
-        else if (v < 3.5) s = { x: xin, yb: cs.y + 72, inCar: 1 };
-        else s = { x: lerp(xin, xseat, (v - 3.5) / .9), yb: my + FY - 3, walk: 1 };
-        if (!s) continue;
-        const o = { baby: 1, legs: s.walk ? ((wk + k) % 2 ? "a" : "b") : "s", eyes: blink ? "c" : "o" };
-        show(babies[k], sprOf(p, o, 2), s.x, s.yb, { dy: s.walk && (wk + k) % 2 ? -2 : s.pop != null ? Math.round((1 - clamp(s.pop, 0, 1)) * -12) : 0, op: s.pop != null ? clamp(s.pop, 0, 1) : 1, z: s.inCar ? 5 : 10 });
-      }
-    }
-    const wbBusy = MR && vis(MR) ? drawMeet(MR, tc, T, anim, ms, dTrans) : false;
-    /* 옥상 */
-    const RR = rooms[0];
-    if (vis(RR)) {
-      const dark = win.matchMedia && win.matchMedia("(prefers-color-scheme: dark)").matches;
-      const ru = shot.k === "launch" && shot.ev.big ? el - L_FLOOR : -1;
-      RR.stars.forEach((s2, k) => sty(s2, "opacity", dark ? (mot && (Math.floor(T * 2) + k) % 3 === 0 ? ".4" : ".9") : "0"));
-      sty(RR.flag, "transform", `skewY(${mot && Math.floor(T * 3) % 2 ? -6 : 0}deg)`);
-      RR.tubes.forEach((tb, k) => sty(tb, "background", ru >= 0 && mot && Math.floor(ru * 4 + k) % 2 ? "#ffd23f" : "#ff6b8a"));
-      RR.fw.forEach(p => sty(p.e, "display", "none"));
-      if (ru >= 0 && ru < 3.4) {
-        RR.fw.forEach((p, i) => { const a = ru - p.b.u, ang = p.k / 12 * Math.PI * 2;
-          if (!mot) { if (i >= 36) return; sty(p.e, "display", "block"); sty(p.e, "left", sn(p.b.x + Math.cos(ang) * 21) + "px"); sty(p.e, "top", sn(p.b.y + Math.sin(ang) * 15) + "px"); sty(p.e, "opacity", "1"); return; }
-          if (a < 0 || a > 1.4) return; const r = 24 * (1 - Math.pow(1 - Math.min(1, a / .7), 3));
-          sty(p.e, "display", "block"); sty(p.e, "left", sn(p.b.x + Math.cos(ang) * r) + "px"); sty(p.e, "top", sn(p.b.y + Math.sin(ang) * r * .8 + 9 * a * a) + "px"); sty(p.e, "opacity", String(a > 1 ? 1 - (a - 1) / .4 : 1)); });
-        sty(RR.ban, "display", "block"); txt(RR.ban, X(`🎉 ${cut(shot.ev.info.project, 16)} 큰 일 완료!`, `🎉 ${cut(shot.ev.info.project, 16)} big one done!`));
-        sty(RR.ban, "left", sn((W - RR.ban.offsetWidth) / 2) + "px"); sty(RR.ban, "top", (mot ? sn(57 - (ru < .3 ? (1 - ru / .3) * 12 : 0)) : 57) + "px");
-      } else sty(RR.ban, "display", "none");
-    }
-    const pkBusy = pkM.frame(vis, anim);   // 👆 소품 반응·말풍선(반응이 없으면 그리지 않음)
-    /* 전력·날씨: 보이는 방에만 */
-    pwM.frame(rooms, vis, T, anim, { home: R => { const f = model.bySid.get(R.key); return !!f && !(V && V.info.sid === f.sid && !["fetch", "home"].includes(V.ph)); }, meetBusy: () => wbBusy || ms.present.length > 0 });   // 회의실에 아기들이 있으면(화이트보드 회의) 정전 때 촛불 등
-    /* 아이리스(컷) */
-    const ir = anim ? irisNow(tc) : null;
-    if (ir) { sty(iris, "display", "block"); sty(iris, "left", (ir.f[0] - ir.r) + "px"); sty(iris, "top", (ir.f[1] - ir.r) + "px"); sty(iris, "width", ir.r * 2 + "px"); sty(iris, "height", ir.r * 2 + "px"); }
-    else sty(iris, "display", "none");
-    /* 자막: 팬 앞 절반은 떠나는 장면의 자막 */
-    subNow = subText(tc) || pwM.sub(tc);
-    const b = cam.beat, panning = b && b.y0 != null && (tc - b.t0) < panDur(keyY(b.key, cs) - b.y0) * .5;
-    const left = look ? Math.max(1, Math.ceil(LOOK_SEC - (tc - look.t))) : 0;
-    const tip = tipOf(tipEl);   // 버튼에 마우스·포커스가 있으면 그 설명이 자막 자리를 잠깐 차지(떠나면 원래 자막)
-    const pkS = pkM.sub(tc);
-    const st = tip || pkS || (look ? X(`👀 둘러보는 중 · ${left}초 뒤 자동 카메라`, `👀 Browsing · auto camera in ${left}s`) : panning ? b.prevSub || "" : cam.trans ? subEl._t || "" : subNow);
-    sty(subEl, "display", st ? "block" : "none"); txt(subEl, st);
-    drM.frame(st);   // 📋 자막이 비었을 때만 일보 알림 줄 subEl.classList.toggle("look", !!look && !tip && !pkS); subEl.classList.toggle("tip", !!tip);
-    /* 다음 칩: 관제 인박스 순서(🔑·❓·💤·✉️)와 그 층. 누르면 첫 항목의 층으로 */
-    const q = pending();
-    nextEl.hidden = !q.length; txt(nextEl, X("다음 ", "Next ") + q.slice(0, 2).map(x => x.t).join(" ") + (q.length > 2 ? ` +${q.length - 2}` : ""));   // 두 개까지(방 이름표와 안 겹치게)
-    nextEl.setAttribute("aria-label", q.length ? X(`눌러서 ${q[0].t} 보기`, `Click to view ${q[0].t}`) : "");
-    /* 둘러볼 때: 방 이름표 아래 정보 줄 */
-    rooms.forEach(R => { if (!R.info) return; const on = !!look && vis(R) && R.tag.style.display !== "none"; sty(R.info, "display", on ? "block" : "none"); if (on) txt(R.info, infoText(R)); });
-    const ci = curIdx(); setOff(nU, ci <= 0); setOff(nD, ci >= NR - 1);
-    setHov();
-    return !!look || shot.k !== "idle" || !!V || !!D || !!cam.trans || (b && b.y0 != null) || !!ir || cof_(tc, anim) || wbBusy || pkBusy;
-  }
-  const cof_ = (tc, anim) => anim && (tc % 28) - 20 >= 0 && (tc % 28) - 20 < 1.7;
-  function staticVisitor(tc) {   // 정적: 방금 완료면 5초간 사장님 앞에서 보고
-    if (lastReport && tc - lastReport.at < 8 && model.bySid.has(lastReport.info.sid) && shot.k === "idle") return { info: lastReport.info, big: lastReport.big, ph: "stay", t: tc - 3 };
-    return null;
-  }
-
-  /* ---------- 창 크기: 장면을 정수 배율 근처로 맞춤 ---------- */
-  function fitScale() {
-    const k = Math.max(.5, Math.min(win.innerWidth / W, win.innerHeight / H));
-    sty(lw, "transform", `scale(${k})`);
-  }
-  if (isWin) {   // 앱 위젯은 코어가 resizeTo → widget_resize로 연결. PiP는 사용자 조작 없이 실패할 수 있어 무시
-    const k = Math.max(1, Math.round(Math.min(win.innerWidth / W, win.innerHeight / H) || 1));
-    try { if (Math.abs(win.innerWidth - W * k) > 2 || Math.abs(win.innerHeight - H * k) > 2) win.resizeTo(W * k + (win.outerWidth - win.innerWidth), H * k + (win.outerHeight - win.innerHeight)); } catch {}
-  }
-  ctx.listen(win, "resize", fitScale);
-  fitScale();
-
-  /* ---------- 입력 ---------- */
-  ctx.listen(root, "click", e => {
-    const b = e.target.closest("[data-act]"); if (!b || b.getAttribute("aria-disabled") === "true") return;
-    if (b.dataset.act === "quiet") { if (ctx.settings.setQuiet) ctx.settings.setQuiet(!ctx.settings.quiet); }
-    else if (b.dataset.act === "cam") { ctx.store.set("lobbyCam", camPref() === "pan" ? "cut" : "pan"); renderHud(); }
-    else if (b.dataset.act === "big") ctx.api.showMain();
-    else if (b.dataset.act === "close") win.close();
-    else if (b.dataset.act === "up") step(-1);
-    else if (b.dataset.act === "down") step(1);
-    else if (b.dataset.act === "dot" || b.dataset.act === "step") { if (model.bySid.has(b.dataset.sid)) setLook(b.dataset.sid); }
-    else if (b.dataset.act === "next") { const q = pending(); if (q.length) { setLook(q[0].sid); if (ctx.core.inbox && (q[0].kind === "done" || q[0].kind === "stall")) ctx.core.inbox.mark(q[0].sid); } }   // 본 것으로(✉️·💤만 — 🔑·❓는 답할 때까지 남음)
-    else if (b.dataset.act === "poke") pkM.tap(b, e);   // 👆 클릭 반응
-    else if (b.dataset.act === "dr") drM.tap();   // 📋 큰 화면에서 일보 카드
-    else if (b.dataset.act === "go") { const f = model.bySid.get(b.dataset.sid); if (goMux(f)) Promise.resolve(ctx.api.openTerminal(f.sid)).catch(() => {}); }   // 완료 보고 → 그 멀티플렉서(Orca·cmux) 세션
-    else if (b.dataset.act === "jump") { if (model.bySid.has(b.dataset.sid)) pkM.jump(b.dataset.sid); }   // 🖥️ 이름표 칩 → 그 세션(멀티플렉서 또는 터미널). 연타는 2초에 한 번
-  });
-  /* 호버 버튼 보이기: CSS :hover 대신 JS로 판단(.slb.hov).
-     macOS 앱 위젯(WKWebView, 포커스 안 받는 창)은 창이 키 윈도가 아니면 mousemove가 안 와서 :hover가 안 켜지거나 늦게 바뀜.
-     휠·키는 비활성 창에도 오므로 → ① 마우스가 창 안에 있음 ② 최근 휠·키·포커스 조작(HOV_MS) ③ 둘러보는 중 — 하나라도면 보임 */
-  const HOV_MS = 3000;
-  let ptrIn = false, actUntil = 0, hovT = 0, tipEl = null;
-  function setHov() { const on = ptrIn || win.performance.now() < actUntil || !!look || ctl.contains(doc.activeElement) || nav.contains(doc.activeElement); if (slb.classList.contains("hov") !== on) slb.classList.toggle("hov", on); }
-  function poke() { actUntil = win.performance.now() + HOV_MS; setHov(); win.clearTimeout(hovT); hovT = win.setTimeout(setHov, HOV_MS + 30); }
-  function setOff(b, off) { const v = off ? "true" : "false"; if (b.getAttribute("aria-disabled") !== v) b.setAttribute("aria-disabled", v); }
-  /* 설명 문구(지금 상태 반영). 작은 창이라 기본 title 툴팁 대신 하단 자막 줄에만 띄움(겹쳐 보이지 않게 title은 쓰지 않고 aria-label만) */
-  function tipOf(b) {
-    if (!b || !b.isConnected) return "";
-    const a = b.dataset.act, pan = camPref() === "pan", q = !!ctx.settings.quiet;
-    if (a === "cam") return animOn() ? (pan ? X("🎥 지금 팬(위아래로 훑기) · 누르면 컷", "🎥 Now pan (glide) · click for cut") : X("🎥 지금 컷(툭 넘어감) · 누르면 팬", "🎥 Now cut (quick) · click for pan"))
-      : X("🎥 카메라 컷↔팬 (지금은 정지 화면)", "🎥 Camera cut↔pan (static now)");
-    if (a === "quiet") return q ? X("🔇 회의 모드 켜짐 · 누르면 다시 움직여요", "🔇 Quiet on · click to resume motion") : X("🪑 회의 모드: 움직임·소리 멈춤", "🪑 Quiet mode: stop motion & sound");
-    if (a === "big") return X("⤢ 큰 화면으로 돌아가기", "⤢ Back to the full window");
-    if (a === "close") return X("✕ 닫기", "✕ Close");
-    if (a === "up") return b.getAttribute("aria-disabled") === "true" ? X("▲ 맨 위층(옥상)이에요", "▲ Already at the top (roof)") : X("▲ 위층 보기 · 휠·↑ 키도 돼요", "▲ Floor up · wheel or ↑ works too");
-    if (a === "down") return b.getAttribute("aria-disabled") === "true" ? X("▼ 맨 아래층(1F)이에요", "▼ Already at the bottom (1F)") : X("▼ 아래층 보기 · 휠·↓ 키도 돼요", "▼ Floor down · wheel or ↓ works too");
-    if (a === "dot") { const f = model.bySid.get(b.dataset.sid); return f ? `${f.floor}F ${EMO[f.animal]} ${cut(f.project, 14)} · ${stLabel(f)} — ${X("누르면 이동", "click to go")}` : ""; }
-    if (a === "step") { const f = model.bySid.get(b.dataset.sid); return f && f.step ? `✍️ ${f.floor}F ${f.step.step}/${f.step.total} · ${cfg.hideText ? "🤫" : f.title ? cut(f.title, 30) : X("단계 보고", "step report")}` : ""; }
-    if (a === "jump") { const f = model.bySid.get(b.dataset.sid); return f ? "🖥️ " + goLabel(f.s, X) : ""; }
-    if (a === "next") { const p = pending(); const f = p.length && model.bySid.get(p[0].sid); return f ? X(`👉 누르면 ${f.floor}F로 이동`, `👉 Click to go to ${f.floor}F`) : ""; }
-    return "";
-  }
-  const tipTarget = t => { const b = t && t.closest ? t.closest("[data-act]") : null; return b && root.contains(b) && b.dataset.act !== "dexclose" && b.dataset.act !== "poke" && b.dataset.act !== "dr" ? b : null; };
-  function setTip(b) { if (tipEl === b) return; tipEl = b; kick(); }
-  ctx.listen(doc, "mousemove", e => { if (!ptrIn) { ptrIn = true; setHov(); } setTip(tipTarget(e.target)); pkM.hover(e.target.closest ? e.target.closest('[data-act="poke"]') : null); });
-  ctx.listen(doc, "mouseover", e => { if (!ptrIn) { ptrIn = true; setHov(); } setTip(tipTarget(e.target)); });
-  ctx.listen(doc, "mouseout", e => { if (!e.relatedTarget) { ptrIn = false; setTip(null); setHov(); pkM.hover(null); } });   // 창 밖으로
-  ctx.listen(win, "blur", () => { ptrIn = false; setTip(null); setHov(); });
-  ctx.listen(doc, "focusin", e => { const b = tipTarget(e.target); if (b && b.matches(":focus-visible")) setTip(b); poke(); });
-  ctx.listen(doc, "focusout", () => { win.setTimeout(() => { const b = tipTarget(doc.activeElement); setTip(b && b.matches(":focus-visible") ? b : null); setHov(); }, 0); });
-  ctx.listen(doc, "keydown", poke);
-  ctx.listen(root, "wheel", poke, { passive: true });
-
-  /* 휠·트랙패드: 한 번에 한 층. 제스처(휠이 QUIET 넘게 쉬었다 다시 시작)의 첫 이벤트에서 바로 한 층(기기마다 한 칸 크기가 달라서),
-     그 뒤 STEP_LOCK 동안은 무시하고, 계속 굴리면 WHEEL_MIN만큼 더 쌓일 때 한 층씩 → 관성 스크롤에 여러 층이 휙 넘어가지 않게 */
-  const WHEEL_MIN = 100, STEP_LOCK = 550, QUIET = 220;
-  let wAcc = 0, wLast = -1e9, wLock = 0;
-  ctx.listen(root, "wheel", e => {
-    const t = win.performance.now(), dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? RH : 1);
-    if (!dy || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;   // 가로 스크롤은 무시
-    if (e.cancelable) e.preventDefault();
-    const fresh = t - wLast > QUIET; wLast = t;
-    if (fresh) { wAcc = 0; wLock = 0; }
-    if (t < wLock) return;
-    if (wAcc && Math.sign(wAcc) !== Math.sign(dy)) wAcc = 0;
-    wAcc += dy;
-    if (fresh ? Math.abs(dy) >= 2 : Math.abs(wAcc) >= WHEEL_MIN) { step(wAcc > 0 ? 1 : -1); wAcc = 0; wLock = t + STEP_LOCK; }
-  }, { passive: false });
-  /* 키보드(창에 포커스가 있을 때): ↑↓ 층 이동 · Esc 자동 카메라로 */
-  ctx.listen(doc, "keydown", e => {
-    if (e.altKey || e.ctrlKey || e.metaKey || (e.target && e.target.closest && e.target.closest("input, textarea, select, [contenteditable]"))) return;
-    if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); step(e.key === "ArrowUp" ? -1 : 1); }
-    else if (e.key === "Escape" && look) { e.preventDefault(); endLook(); }
-  });
-
-  /* ---------- 루프: 평소엔 초당 8번만, 이벤트·전환 땐 25번. 회의 모드·움직임 줄이기·숨김이면 정적(1초마다) ---------- */
-  const rm = win.matchMedia ? win.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
-  const animOn = () => !ctx.settings.quiet && !rm.matches && !doc.hidden && !ctx.paused && !(ctx.nunchi && ctx.nunchi.phase === "plain");   // 🙈 눈치 목록이 덮는 동안·숨겨 둔 위젯은 정적
-  let stopLoop = null, lastDraw = 0, busy = true;
-  function kick() { lastDraw = 0; busy = true; if (!animOn()) draw(0, false); }   // 조작 직후 바로 그림(정적이면 1초 주기를 기다리지 않음)
-  function ensureLoop() {
-    slb.classList.toggle("static", !animOn());
-    if (animOn()) {
-      if (!stopLoop) stopLoop = ctx.loop(ts => {
-        if (!animOn()) { stopLoop = null; ensureLoop(); return false; }
-        if (ts - lastDraw < (busy ? 40 : 125)) return;
-        lastDraw = ts; busy = draw(ts / 1000, true);
-      });
-    } else { if (stopLoop) { stopLoop(); stopLoop = null; } cam.trans = null; draw(0, false); }
-  }
-  ctx.listen(doc, "visibilitychange", ensureLoop);
-  if (rm.addEventListener) ctx.listen(rm, "change", ensureLoop);
-  ctx.on("settings", () => { renderHud(); ensureLoop(); });
-  ctx.on("inbox-go", it => { if (it && model.bySid.has(it.sid)) setLook(it.sid); });   // N 키(관제 인박스) → 그 층을 보여 줌
-  ctx.on("nunchi", () => ensureLoop());   // 🙈 눈치 목록이 덮이고 걷힐 때
-  ctx.on("paused", () => ensureLoop());   // 위젯 창 숨김·다시 보임
-  ctx.every(1000, () => { if (ctx.paused) return; pkM.reload(); if (dcM.read(clockT())) sync(); if (!animOn()) draw(0, false); });
-  sync(); if (!rooms.length) { buildSig = "|" + ctx.lang; build(); } renderHud(); ensureLoop();
-  return {
-    update() { sync(); },
-    unmount() { doc.documentElement.classList.remove("stu-lobby"); },
-  };
-}
-
-/* ================= 🧑‍🏫 회의실 화이트보드 (큰 화면 층 보드 · 로비 2F 회의실 보드 공용) =================
+/* ================= 🧑‍🏫 회의실 화이트보드 (큰 화면 층 보드 · 미니 회의실 보드 공용) =================
    서브에이전트(아기)가 모이면 보드에 팀 이름과 할 일(에이전트당 한 줄)을 적고, 끝나면 ✓, 팀이 다 끝나면 부모가 만세 → 지우개로 지운다.
    - 줄 문구 = agents[].desc(서버 마스킹 · 50자). 비면 type 이름 + 번호("#1 일반 작업"). now.text(지금 도구)는 보드에 안 쓰고 테이블 위 말풍선에만.
    - ✓ = agents[].status "done". 끝낸 아기는 ✉️ 결과 봉투를 들고 부모(보드 앞)에게 종종걸음 → 건네면 테이블 말풍선이 "🐱 📨 오, 고마워!" → 자리로 돌아와
@@ -2258,8 +1165,8 @@ const WB = (() => {
     if (ev.length) return ev.sort((a, b) => b[0] - a[0])[0][1];
     const act = teams.filter(T => T.end == null);
     if (!act.length) return "";
-    if (hide) return X(`📋 2F 회의실 · 🤫 비밀 회의 ${act.length}팀`, `📋 2F meeting · 🤫 ${act.length} secret team${act.length > 1 ? "s" : ""}`);
-    return X("📋 2F 회의실 · ", "📋 2F · ") + act.map(T => { const L = lab(T); return `${L.em} ${L.fl} ${doneN(T, t)}/${T.mem.length}`; }).join(" · ");
+    if (hide) return X(`📋 회의실 · 🤫 비밀 회의 ${act.length}팀`, `📋 Meeting · 🤫 ${act.length} secret team${act.length > 1 ? "s" : ""}`);
+    return X("📋 회의실 · ", "📋 Meeting · ") + act.map(T => { const L = lab(T); return `${L.em} ${L.fl} ${doneN(T, t)}/${T.mem.length}`; }).join(" · ");
   }
 
   /* ---------- ✍️ AI 보드(MCP waitscape_board): 세션별 { key, lines, doneAt[], wt[[쓰기 시작, 걸리는 시간]], end, allAt, ink } ----------
@@ -2321,7 +1228,7 @@ const WB = (() => {
   return { ART, INK, pix, img, clean, fitW, lineOf, tracker, render, cols, pose, yawn, sub, isDone, doneN, TM, aiTracker, aiRender, aiCap, aiStretch };
 })();
 
-/* ================= 👆 클릭 반응 · 이스터에그 (POKE: 큰 화면 pokeBig · 미니 보기 pokeMini 공용) =================
+/* ================= 👆 클릭 반응 · 이스터에그 (POKE: 규칙 공용 · 큰 화면 pokeBig — 미니 보기도 같은 코드) =================
    직원(동물 11종 + 사장님)과 소품을 누르면 작게 반응한다. 규칙(시안 studio-click 그대로):
    - 대상마다 반응 3~4개를 셔플 주머니로 돌림 → 같은 반응이 연속으로 나오지 않음. 직원을 0.8초 안쪽 간격으로 4번 연타하면 짜증("일하는 중이에요!" 💢 💧)
    - 누른 자리 작은 파티클 + 0.25초 squash · 커서를 올리면 포인터 + 흰 도트 외곽선(미니 보기는 1px)
@@ -2338,7 +1245,6 @@ const PK = (() => {
     flower: { r: [".P.P.", "PPYPP", ".PPP.", "..G.."], p: { P: "#ff8ab0", Y: "#ffd23f", G: "#3a9a4a" } },
     leaf: { r: [".GG", "GGL", "GL."], p: { G: "#5fcf6a", L: "#3a9a4a" } },
     clock: { r: ["..KKKKKK..", ".KWWWWWWK.", "KWWWWWWWWK", "KWWWWWWWWK", "KWWWWWWWWK", "KWWWWWWWWK", "KWWWWWWWWK", "KWWWWWWWWK", ".KWWWWWWK.", "..KKKKKK.."], p: { K, W: "#fffaf0" } },
-    clockG: { r: ["..KKKKKK..", ".KWWWWWWK.", "KWWWWWWWWK", "KWWWWWWWWK", "KWWWWWWWWK", "KWWWWWWWWK", "KWWWWWWWWK", "KWWWWWWWWK", ".KWWWWWWK.", "..KKKKKK.."], p: { K: "#c9940f", W: "#fff6d8" } },   // 상점 벽시계 = 금테
     mug: { r: ["KKKKKK..", "KBBBBKKK", "KWWWWK.K", "KWWWWK.K", "KWWWWKKK", "KWWWWK..", ".KKKK..."], p: { K, B: "#6b3f2a", W: "#fff" } },
     can: { r: ["KKKK", "KRRK", "KWWK", "KRRK", "KRRK", "KKKK"], p: { K, R: "#ff5a6a", W: "#fff" } },
     lemon: { r: ["KKKK", "KYYK", "KWWK", "KYYK", "KYYK", "KKKK"], p: { K, Y: "#ffd23f", W: "#fff" } },
@@ -2821,27 +1727,30 @@ function pokeBig(h) {
     G = { bld: o.bld, FT: o.FT, FH: o.FH, n: o.n, carEl: o.carEl, fl: [], byFk: new Map() };
     let topDesk = -1;
     o.FL.forEach((fl, i) => {
-      const f = fl.f, boss = i === o.n; if (!boss && !f) return;
-      const meet = !boss && f.layout === "meet", fk = boss ? "boss" : f.sid, F = fl.F, B = fl.B;
-      const r = { i, fk, kind: boss ? "boss" : meet ? "meet" : "staff", F, B, floorY: B, T0: o.FT[i], wins: [], els: {}, an: boss ? "boss" : f.animal };
+      const f = fl.f, boss = i === o.n, lob = !!fl.lobby; if (!boss && !lob && !f) return;   // 🏛️ 1층 로비(#201): 사장님 반응을 그대로 씀
+      const meet = !boss && !lob && f.layout === "meet", fk = boss ? "boss" : lob ? "lobby" : f.sid, F = fl.F, B = fl.B;
+      const r = { i, fk, kind: boss || lob ? "boss" : meet ? "meet" : "staff", lobby: lob, F, B, floorY: B, T0: o.FT[i], wins: [], els: {}, an: boss || lob ? "boss" : f.animal };
       r.fx = mkEl("div", "b pk-fx", F, { left: "0", top: "0", zIndex: "40" });
       r.bub = mkEl("div", "pk-bub", F, { display: "none" }); r.hint = mkEl("div", "pk-hint", F, { display: "none" });
       const wn = (obj, x, y, w, hh) => { const gl = o.wins.find(q => q.f === F && q.x === x); const sky = box(F, x + 3, y + 3, w - 6, hh - 6, "transparent", { zIndex: "3", overflow: "hidden", pointerEvents: "none" });
         const q = { obj, x: x + 3, y: y + 3, w: w - 6, h: hh - 6, sky, gl: gl && gl.el }; r.wins.push(q); r.els[obj] = [gl && gl.el]; return q; };
-      if (boss) {
-        r.mon = { el: fl.mon, x: 200, y: B - 98, w: 76, h: 56, ov: box(F, 206, B - 92, 64, 44, "transparent", { zIndex: "10", overflow: "hidden", pointerEvents: "none" }) };
-        const gold = h.owned("clock"), ce = mkEl("div", "b", F, { left: "518px", top: "28px", width: "40px", height: "40px", zIndex: "3" });
-        pimg(ce, gold ? PK.ART.clockG : PK.ART.clock, 4, 0, 0, 1);
-        const hm = box(ce, 18, 8, 4, 12, "#2e2040", { transformOrigin: "50% 100%", zIndex: "2" }), hh2 = box(ce, 18, 12, 4, 8, "#d23a4a", { transformOrigin: "50% 100%", zIndex: "2" });
-        if (gold) box(ce, 18, 40, 4, 10, "#c9940f", { zIndex: "0" });   // 금테 시계: 작은 추
-        r.clock = { el: ce, hm, hh: hh2, x: 518, y: 28, w: 40, secs: () => { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); } };
+      if (lob) {   // 자판기 · 카트 · 창 2개(회전문·뽑기 기계는 각자 블록)
         const ve = h.vendEl(i);
         r.vend = { el: ve, x: 496, y: B - 56, w: 52, h: 62, lx: 503, ly: B - 21 };
         r.cart = { el: fl.cart, x: 790, y: B - 62 };
         wn("win", 330, 40, 100, 62); wn("win2", 580, 40, 100, 62);
-        r.els = Object.assign(r.els, { mon: [fl.mon], clock: [ce], vend: [ve], cart: [fl.cart] });
-        hit(F, fk, "a", 56, B - 88, 86, 84); hit(F, fk, "mon", 200, B - 98, 76, 58); hit(F, fk, "clock", 514, 24, 48, 48); hit(F, fk, "vend", 494, B - 58, 56, 60);
-        hit(F, fk, "win", 330, 40, 100, B - 57 - 40); hit(F, fk, "win2", 580, 40, 92, 62); hit(F, fk, "cart", 792, B - 62, 50, 62);   // 🎰 창 아래쪽은 뽑기 기계(#86)가 앞에 서 있어 그 위까지만
+        r.els = Object.assign(r.els, { vend: [ve], cart: [fl.cart] });
+        hit(F, fk, "vend", 494, B - 58, 56, 60); hit(F, fk, "win", 330, 40, 100, B - 57 - 40); hit(F, fk, "win2", 580, 40, 92, 62); hit(F, fk, "cart", 792, B - 62, 50, 62);   // 🎰 왼쪽 창 아래쪽은 뽑기 기계가 앞에
+      } else if (boss) {
+        r.mon = { el: fl.mon, x: 200, y: B - 98, w: 76, h: 56, ov: box(F, 206, B - 92, 64, 44, "transparent", { zIndex: "10", overflow: "hidden", pointerEvents: "none" }) };
+        const ce = mkEl("div", "b", F, { left: "518px", top: "28px", width: "40px", height: "40px", zIndex: "3" });
+        pimg(ce, PK.ART.clock, 4, 0, 0, 1);
+        const hm = box(ce, 18, 8, 4, 12, "#2e2040", { transformOrigin: "50% 100%", zIndex: "2" }), hh2 = box(ce, 18, 12, 4, 8, "#d23a4a", { transformOrigin: "50% 100%", zIndex: "2" });
+        r.clock = { el: ce, hm, hh: hh2, x: 518, y: 28, w: 40, secs: () => { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); } };
+        wn("win", 330, 40, 100, 62); wn("win2", 580, 40, 100, 62);
+        r.els = Object.assign(r.els, { mon: [fl.mon], clock: [ce] });
+        hit(F, fk, "a", 56, B - 88, 86, 84); hit(F, fk, "mon", 200, B - 98, 76, 58); hit(F, fk, "clock", 514, 24, 48, 48);
+        hit(F, fk, "win", 330, 40, 100, 62); hit(F, fk, "win2", 580, 40, 92, 62);
         /* 사장님 평소 몸짓(커피·꾸벅): 전용 요소(매 프레임 HTML을 만들지 않음) */
         r.zs = [0, 1, 2].map(() => mkEl("div", "b pk-z", F, { display: "none", zIndex: "26" }, "Z"));
         r.cup = pimg(F, PK.ART.cup, 3, 0, 0, 14); r.cup.style.display = "none";
@@ -2865,8 +1774,8 @@ function pokeBig(h) {
         hit(F, fk, "a", 343, B - 88 - SEAT_UP, 84, 86 + SEAT_UP); hit(F, fk, "mon", 444, B - 92, 68, 58); if (sh) hit(F, fk, "shelf", 24, 26, 78, 98); hit(F, fk, "mug", 503, B - 52, 32, 30);
         if (sh) hit(F, fk, "win", 140, 34, 90, 56); hit(F, fk, "win2", 792, 38, 48, 50);
       }
-      /* 화분(시안의 도트 화분 · 상점 화분을 사면 한 단계 큰 화분). 회의 배치는 아기 자리를 비켜 작은 화분. 🎨 바닥 2 칸에 소품이 있으면 그 층은 화분 없음 */
-      if (boss || !(h.noPlant && h.noPlant(f))) { const big = h.owned("plant") && !meet, sc = meet ? 2 : big ? 4 : 3, x = boss ? (big ? 296 : 300) : meet ? 638 : big ? 606 : 614, y = B - 12 * sc;
+      /* 화분(시안의 도트 화분). 회의 배치는 아기 자리를 비켜 작은 화분. 🎨 바닥 2 칸에 소품이 있으면 그 층은 화분 없음 */
+      if (boss || !(h.noPlant && h.noPlant(f))) { const sc = meet ? 2 : 3, x = boss ? 300 : meet ? 638 : 614, y = B - 12 * sc;
         const g = mkEl("div", "b", F, { left: x + "px", top: y + "px", width: 12 * sc + "px", height: 12 * sc + "px", zIndex: "7" }); pimg(g, PK.ART.plant, sc, 0, 0, 1); const flL = mkEl("div", "b", g, { left: "0", top: "0", zIndex: "2" });
         r.plant = { el: g, fl: flL, x, y, w: 12 * sc, fs: sc, fx0: 3.5 * sc, fy0: -2 * sc, fx1: 7 * sc, fy1: 0 }; r.els.plant = [g];
         hit(F, fk, "plant", x - 6, y - 6, 12 * sc + 12, 12 * sc + 6); }
@@ -2875,7 +1784,7 @@ function pokeBig(h) {
     /* 창가에 앉는 새: 맨 위 책상 층의 왼쪽 창 */
     if (topDesk >= 0) { const r = G.fl[topDesk], w = r.wins.find(q => q.obj === "win"); if (w) { w.bird = 1; w.birdEl = pimg(r.F, PK.ART.birdS, 4, w.x + w.w - 14, w.y + w.h - pkAh(PK.ART.birdS, 4) + 3, 5); w.birdEl.style.display = "none"; } }
     /* 엘리베이터: 층마다 통로 자리 · 카 안 승객 · 통로 위 효과 */
-    G.ev = []; for (let i = 0; i <= o.n; i++) { const r = G.fl[i]; if (!r) continue; const e = hit(o.bld, r.fk, "elev", 674, o.FT[i], 110, o.FH[i], 62); e.classList.add("ev"); r.els.elev = [e]; G.ev[i] = e; }
+    G.ev = []; for (let i = 0; i < o.FL.length; i++) { const r = G.fl[i]; if (!r) continue; const e = hit(o.bld, r.fk, "elev", 674, o.FT[i], 110, o.FH[i], 62); e.classList.add("ev"); r.els.elev = [e]; G.ev[i] = e; }
     G.ride = mkEl("div", "b", o.carEl, { left: "0", top: "0", width: "90px", height: "108px", zIndex: "3", pointerEvents: "none" });
     G.top = mkEl("div", "b", o.bld, { left: "0", top: "0", zIndex: "75", pointerEvents: "none" });
     HOV = null; dirty = true;
@@ -2904,7 +1813,7 @@ function pokeBig(h) {
     if (sndOn()) { PK.play(ctx.audio(), R.snd, R.hr ? Math.min(R.hr, 3) : 0); if (R.newEgg) win.setTimeout(() => PK.play(ctx.audio(), "chime"), 380); }
     const doneMux = !!f && f.kind === "done" && !!muxOf(f.s);   // 멀티플렉서(Orca·cmux)에서 일을 마친 직원(완료 보고) → 그 세션으로
     if (R.ask || doneMux) jump(fk);   // 질문 중 직원 → 실제로 터미널로(연타해도 한 번). 모니터는 POKE 반응만(연타 이스터에그 bsod가 다른 앱으로 넘어가지 않게)
-    try { ctx.store.set("pokeCam", JSON.stringify({ sid: fk, t: Date.now() })); } catch {}   // 미니 보기(PiP)가 열려 있으면 그 층으로
+    try { ctx.store.set("pokeCam", JSON.stringify({ sid: fk, t: Date.now() })); } catch {}   // 미니 보기가 열려 있으면 그 층을 잠깐 비춤(renderMiniHud)
     dirty = true; h.kick();
   }
   /* 🖥️ 그 세션으로 이동(앱에서만). 연타해도 2초에 한 번(tap.term) — 층 이름표·단계 명패·질문·완료가 같이 씀 */
@@ -3090,179 +1999,14 @@ function pokeBig(h) {
   }
   return { build, tap, jump, actor, bossIdle, bossAfter, car, carBusy, frame, bossPaws: on => { const r = G && G.fl[G.n]; if (r && r.paws && !on) r.paws.forEach(e => sty(e, "display", "none")); },
     bossCof: () => !!(G && G.fl[G.n] && G.fl[G.n].cof), bossBub: () => !!(G && G.fl[G.n] && G.fl[G.n].bbub),   // ☕🎂 TINY 사장님 묶음: 커피 드는 중 · 👆 사장님 반응 말풍선
+    plants: () => G ? G.fl.map(r => r && r.plant) : [],   // 🌱 AMBI: 화분 살랑·달팽이가 읽음
     dexHtml, eggN: () => (P.load(), P.eggN()), reload: () => { if (P.load()) dirty = true; }, busy: tc => P.busy(tc) || !!pkCar.cur };
 }
 
-/* ---------- 👆 미니 보기(282×162): 같은 반응의 축소판. 누를 자리 = [data-act=poke](코어가 4px 넘게 끌 때만 창 끌기) ---------- */
-function pokeMini(h) {
-  const { ctx, doc, win, mk, sty, html, X } = h;
-  const P = pkState(ctx), V = { mini: true, k: .75, sty, html, doc };
-  const FY = 132, W = 282;
-  const sndOn = () => h.cfg().sound !== false && !ctx.settings.quiet && !doc.hidden;
-  const box = (p, x, y, w, hh, bg, css) => mk("div", "b", p, Object.assign({ left: x + "px", top: y + "px", width: w + "px", height: hh + "px", background: bg }, css || {}));
-  const hit = (p, key, obj, x, y, w, hh) => { const e = mk("div", "pk-hit", p, { left: x + "px", top: y + "px", width: w + "px", height: hh + "px" }); e.dataset.act = "poke"; e.dataset.pk = key + "." + obj; return e; };
-  const pimg = (p, art, sc, x, y, z) => { const s = WB.pix(art, sc), e = mk("img", "b", p, { left: x + "px", top: y + "px", width: s.w + "px", height: s.h + "px", zIndex: String(z || 6) }); e.alt = ""; e.src = s.url; e.draggable = false; return e; };
-  const twid = s => [...String(s).replace(/<[^>]+>/g, "")].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 12 : 6), 0);
-  let rooms = [], hold = null, HOV = null, dirty = true, was = false, ride = null, rideQ = null, rider = null;
-  /* 방마다 (build 때): 소품 참조 · 누를 자리 · 효과 층 · 말풍선 */
-  function room(R, topStaff) {
-    const p = R.p, key = R.key, r = { R, fk: key, kind: R.type === "boss" ? "boss" : R.type === "meet" ? "meet" : "staff", floorY: FY, wins: [], els: {} };
-    R.pk = r; if (R.type === "roof") return;
-    r.fx = mk("div", "b", p, { left: "0", top: "0", zIndex: "40", pointerEvents: "none" });
-    r.bub = mk("div", "bub pk", p, { display: "none", zIndex: "33" });
-    const wn = (gl) => { const sky = box(p, 117, 15, 63, 33, "transparent", { zIndex: "3", overflow: "hidden", pointerEvents: "none" }); const q = { obj: "win", x: 117, y: 15, w: 63, h: 33, sky, gl }; r.wins.push(q); r.els.win = [gl]; hit(p, key, "win", 114, 12, 69, 39); return q; };
-    if (R.type === "staff") {
-      const v = fnv(key) % 3;
-      r.an = R.f.animal;
-      r.mon = { el: R.monEl, x: 126, y: 54, w: 45, h: 48, ov: mk("div", "b", R.scr, { left: "0", top: "0", right: "0", bottom: "0", zIndex: "4", pointerEvents: "none" }) };
-      r.mug = { el: R.mug, get x() { return parseFloat(R.mug.style.left) || 129; }, get y() { return (parseFloat(R.mug.style.top) || FY - 52) + 4; } }; r.mugBub = 1;   // 😴 한 모금 땐 잔이 입까지(#155)
-      r.shelf = v === 0 ? { deco: 0, el: R.shelfEl, x: 6, y: 36, w: 45, h: 96, books: R.books, bx: j => 6 + (j % 4) * 9, by: j => 12 + Math.floor(j / 4) * 30 }
-        : v === 1 ? { deco: 1, el: R.shelfEl, x: 6, y: 36, w: 42, h: 96, leds: R.leds, ledC: R.leds.map((_, q) => q % 2 ? "#7dff9c" : "#ffd23f") }
-        : { deco: 3, el: R.shelfEl, x: 6, y: 96, w: 36, h: 36 };
-      /* ✍️ AI 보드가 창을 덮은 층은 창 반응 없음 */
-      const q = R.aiB ? {} : wn(R.winEl); if (topStaff && !R.aiB) { q.bird = 1; q.birdEl = pimg(p, PK.ART.birdS, 2, 117 + 63 - 12, 15 + 33 - pkAh(PK.ART.birdS, 2) + 2, 5); q.birdEl.style.display = "none"; }
-      if (!R.noPlant) { r.plant = { el: R.plantEl, fl: mk("div", "b", R.plantEl, { left: "0", top: "0" }), x: 180, y: FY - 30, w: 30, fs: 2, fx0: 8, fy0: -4, fx1: 16, fy1: -1 }; r.els.plant = [R.plantEl]; }   // 🎨 바닥 2 소품이 화분 자리를 씀
-      Object.assign(r.els, { mon: [R.monEl], mug: [R.mug], shelf: [R.shelfEl] });
-      hit(p, key, "a", 66, 58 - MS_UP, 54, 62 + MS_UP); hit(p, key, "mon", 126, 54, 45, 48); hit(p, key, "mug", 126, FY - 52, 24, 22);
-      if (v === 2) hit(p, key, "shelf", 6, 92, 40, 40); else hit(p, key, "shelf", 6, 36, 45, 96);
-      if (!R.noPlant) hit(p, key, "plant", 178, FY - 33, 34, 36);
-    } else if (R.type === "boss") {
-      r.an = "boss";
-      r.mon = { el: R.monEl, x: 78, y: 54, w: 45, h: 48, ov: mk("div", "b", R.scr, { left: "0", top: "0", right: "0", bottom: "0", zIndex: "4", pointerEvents: "none" }) };
-      r.mug = { el: R.mug, get x() { return parseFloat(R.mug.style.left) || 81; }, get y() { return (parseFloat(R.mug.style.top) || FY - 52) + 4; } }; r.mugBub = 1;
-      wn(R.winEl);
-      const ce = mk("div", "b", p, { left: "198px", top: "13px", width: "20px", height: "20px", zIndex: "3" }); pimg(ce, PK.ART.clock, 2, 0, 0, 1);
-      r.clock = { el: ce, hm: box(ce, 9, 4, 2, 6, "#2e2040", { transformOrigin: "50% 100%", zIndex: "2" }), hh: box(ce, 9, 6, 2, 4, "#d23a4a", { transformOrigin: "50% 100%", zIndex: "2" }), x: 198, y: 13, w: 20,
-        secs: () => { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); } };
-      r.vend = { el: R.pw && R.pw.vend, x: 186, y: FY - 60, w: 34, h: 64, lx: 191, ly: FY - 27 };
-      r.plant = { el: R.plantEl, fl: mk("div", "b", R.plantEl, { left: "0", top: "0" }), x: 126, y: FY - 30, w: 30, fs: 2, fx0: 8, fy0: -4, fx1: 16, fy1: -1 };
-      Object.assign(r.els, { mon: [R.monEl], mug: [R.mug], clock: [ce], vend: [r.vend.el], plant: [R.plantEl] });
-      hit(p, key, "a", 18, 58 - MB_UP, 54, 62 + MB_UP); hit(p, key, "mon", 78, 54, 45, 48); hit(p, key, "mug", 78, FY - 54, 24, 22); hit(p, key, "vend", 184, FY - 62, 36, 62); hit(p, key, "clock", 196, 11, 24, 24); hit(p, key, "plant", 124, FY - 33, 34, 36);
-      r.zz = null;
-    } else if (R.type === "meet") {
-      r.wb = { x: 9, y: 9, w: 201, h: 66, layer: mk("div", "b", p, { left: "9px", top: "9px", width: "201px", height: "66px", zIndex: "6", overflow: "hidden", pointerEvents: "none" }) };
-      r.plant = { el: R.plantEl, fl: mk("div", "b", R.plantEl, { left: "0", top: "0" }), x: 24, y: FY - 30, w: 30, fs: 2, fx0: 8, fy0: -4, fx1: 16, fy1: -1 };
-      r.mug = { el: R.mugEl, x: 80, y: FY - 40 };
-      Object.assign(r.els, { wb: [R.wbEl], plant: [R.plantEl], mug: [R.mugEl] });
-      hit(p, key, "wb", 6, 6, 207, 72); hit(p, key, "plant", 22, FY - 33, 34, 36); hit(p, key, "mug", 76, FY - 44, 20, 18);
-    }
-    r.els.elev = [hit(p, key, "elev", 219, 51, 54, 81)];
-    rooms.push(r); dirty = true;
-  }
-  function reset() { rooms = []; HOV = null; rider = null; }
-  /* 누르면 */
-  function tap(el, e) {
-    const [key, obj] = el.dataset.pk.split("."), r = rooms.find(q => q.fk === key); if (!r) return;
-    const tc = h.clockT(), M = h.model(), f = r.kind === "staff" ? M.bySid.get(key) : null;
-    const rc = r.R.p.getBoundingClientRect(), x = (e.clientX - rc.left) / rc.width * W, y = (e.clientY - rc.top) / rc.height * 144;
-    const I = { fk: key, obj, kind: r.kind, an: r.an, x, y, src: "mini", staff: M.staff.map(q => q.sid), ask: !!f && f.kind === "ask", stall: !!f && f.kind === "stall", away: !!f && !h.home(r.R),
-      bs: r.kind === "boss" ? h.bossState() : "", deco: r.shelf ? r.shelf.deco : 0, nb: r.shelf && r.shelf.books ? r.shelf.books.length : 15, vOff: h.vOff(),
-      bird: obj === "win" && !!(r.wins[0] || {}).bird && pkBird(tc), carBusy: obj === "elev" && (h.carBusy() || !!ride), clock: obj === "clock" ? { s: r.clock.secs(), reset: h.resetIn() } : null };
-    const R = P.tap(I, tc); if (!R) return;
-    if (R.obj === "elev") { if (R.res) rideQ = { r: r.R.r, R }; else if (!ride) ride = { r: r.R.r, R, t0: tc }; }
-    if (sndOn()) { PK.play(ctx.audio(), R.snd, R.hr ? Math.min(R.hr, 3) : 0); if (R.newEgg) win.setTimeout(() => PK.play(ctx.audio(), "chime"), 380); }
-    if (R.ask || (f && f.mux && f.kind === "done")) jump(key);   // 질문 중 · 멀티플렉서(Orca·cmux)에서 일을 마친 직원 → 그 세션으로
-    hold = { key, until: tc + Math.max(3.2, R.dur + .6) };   // 반응을 보는 동안 카메라가 다른 층으로 가지 않게
-    dirty = true; h.kick();
-  }
-  /* 🖥️ 그 세션으로 이동(앱에서만). 연타해도 2초에 한 번(tap.term) — 질문·완료 반응과 이름표 칩이 같이 씀 */
-  function jump(key) { const tc = h.clockT(); if (!ctx.api.openTerminal || tc - (tap.term || -9) <= 2) return; tap.term = tc; Promise.resolve(ctx.api.openTerminal(key)).catch(() => {}); }
-  /* 큰 화면에서 누른 층으로(브라우저 PiP·앱 위젯 모두 같은 저장소) */
-  ctx.listen(win, "storage", e => { if (!e.key || !/pokeCam$/.test(e.key) || !e.newValue) return; try { const j = JSON.parse(e.newValue); if (j && Date.now() - j.t < 3000 && (j.sid === "boss" || h.model().bySid.has(j.sid))) { hold = { key: j.sid, until: h.clockT() + 4 }; h.kick(); } } catch {} if (P.load()) dirty = true; });
-  const holdKey = tc => hold && tc < hold.until ? hold.key : null;
-  /* 엘리베이터 호출: 출동·완료 보고가 쓰는 중이면 예약 → 비면 감. 반환 = carState 덮어쓰기 */
-  function car(tc, cs, NR, yOf, travel) {
-    if (!ride && rideQ && !h.carBusy()) { ride = { r: rideQ.r, R: rideQ.R, t0: tc }; rideQ = null; }
-    if (!ride) return null;
-    if (ride.r >= NR) { ride = null; return null; }
-    const tr = travel(NR - 1, ride.r), u = tc - ride.t0, boss = yOf(NR - 1), y1 = yOf(ride.r);
-    let y = y1, door = 0, dir = "";
-    if (u < tr) { y = lerp(boss, y1, ease(u / tr)); dir = y1 < boss ? "▲" : "▼"; }
-    else if (u < tr + 1.9) { const v = u - tr; door = v < .4 ? ease(v / .4) : v < 1.5 ? 1 : 1 - ease((v - 1.5) / .4); if (!ride.ding) { ride.ding = 1; if (sndOn()) PK.play(ctx.audio(), "ding"); } }
-    else if (u < tr * 2 + 1.9) { y = lerp(y1, boss, ease((u - tr - 1.9) / tr)); dir = y1 < boss ? "▼" : "▲"; }
-    else { ride = null; return null; }
-    ride.door = door; ride.y = y;
-    return { y, door, dir };
-  }
-  const riding = () => !!ride || !!rideQ;
-  /* 직원 몸짓(보여 주기 전): o를 고치고 { dx, dy, rot, sx, sy } */
-  function pose(key, o, anim, idx) {
-    const tc = h.clockT(), R = P.act(key + ".a", tc), Rc = P.act(key + ".mug", tc), caff = Rc && Rc.m === "caff", wv = P.wave(tc), W2 = wv == null ? null : wv - idx * .22, still = !anim;
-    let pz = { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1, ex: [] };
-    if (R) pz = pkPose(R, tc - R.t0, o, still, .75, 3);
-    if (caff) o.eyes = "o";
-    if (W2 != null && W2 > 0 && W2 < .5 && !still) { pz.dy = -Math.sin(W2 / .5 * Math.PI) * 9; o.arms = "u"; o.mouth = "o"; }
-    pz.R = R; pz.caff = caff ? Rc : null; pz.W2 = W2;
-    pz.say = W2 != null && W2 > -.3 && W2 < 1.3 ? (key === "boss" ? X("오, 다들 힘내자!", "Oh, go team!") : idx === 0 ? X("전원 집합! 🌊", "Everyone, wave! 🌊") : "") : "";
-    return pz;
-  }
-  /* 보여 준 뒤: 확대·기울임 · 둘레 효과 · 말풍선. el = .act, s = 스프라이트 정보, ch·o = 그린 포즈 */
-  function after(R0, el, s, ch, o, pz, anim) {
-    const r = R0.pk; if (!r) return;
-    const tc = h.clockT(), still = !anim, R = pz.R;
-    if (pz.sx !== 1 || pz.sy !== 1 || pz.rot) sty(el.im, "transform", ((pz.rot ? `rotate(${pkR(pz.rot)}deg) ` : "") + (pz.sx !== 1 || pz.sy !== 1 ? `scale(${pz.sx.toFixed(3)},${pz.sy.toFixed(3)})` : "")).trim());
-    const left = parseFloat(el.style.left), top = parseFloat(el.style.top), A = { left, top, w: s.w, h: s.h, sc: 3, ch, o: Object.assign({ trim: 1 }, o), k: s.url };
-    let fx = "";
-    if (R) { fx += pkAround(R, tc - R.t0, pz, A, still, .75, true); if (R.s && !still && R.m !== "away") fx += pkSnd(sndOn(), left - 30, top + 10, R.s, (tc - R.t0) / 1.2); }
-    if (pz.caff) fx += pkCaff(tc - pz.caff.t0, A, still, .75, true);
-    r.afx = fx;
-    const t = R && R.t ? R.t : pz.caff ? pz.caff.t : pz.say || "";
-    r.abub = t ? { h: t, x: left + s.w / 2, y: top - 24, t0: R ? R.t0 : tc } : null;
-    if (R && R.ask) r.abub = null;
-  }
-  /* 질문 중 직원 말풍선 강조 */
-  const fast = key => { const tc = h.clockT(), a = P.act(key + ".mon", tc), b = P.act(key + ".mug", tc); return !!((a && a.m === "type") || (b && b.m === "caff")); };
-  const askHot = key => { const R = P.act(key + ".a", h.clockT()); return !!(R && R.ask); };
-  /* 보이는 방마다 소품 효과 + 말풍선 + 승객 */
-  function frame(vis, anim) {
-    const tc = h.clockT(), still = !anim, so = sndOn();
-    rooms.forEach(r => r.wins.forEach(w => { if (w.birdEl) { const R = P.act(r.fk + ".win", tc), sit = vis(r.R) && pkBird(tc) && !(R && R.m === "letter"); sty(w.birdEl, "display", sit ? "block" : "none"); if (sit) sty(w.birdEl, "marginTop", (still ? 0 : Math.floor(tc * 2) % 4 === 0 ? -1 : 0) + "px"); } }));
-    const busy = P.busy(tc) || riding();
-    if (!busy && !dirty) { if (was) { was = false; clear(); } return false; }
-    was = busy; dirty = false;
-    rooms.forEach(r => { if (!vis(r.R)) return;
-      const { fx, bub } = pkProps(V, r, P, tc, still, so, 0);
-      html(r.fx, fx + (r.afx || ""));
-      let b = bub; if (r.abub && (!b || r.abub.t0 >= (b.t0 || 0))) b = r.abub;
-      const er = P.act(r.fk + ".elev", tc);
-      if (er && (er.res || still) && tc - er.t0 < 1.8) b = { h: er.res ? er.t : X("띵!", "Ding!") + (er.t ? " " + er.t : ""), x: 214, y: 26, t0: er.t0 };
-      if (ride && ride.r === r.R.r && ride.door > .5 && ride.R.t) b = { h: ride.R.t, x: 200, y: 30, t0: ride.R.t0 };
-      if (b && b.h) { const w = twid(b.h) + 16, l = clamp(pkR(b.x - w / 2), 2, W - w - 4); html(r.bub, b.h); sty(r.bub, "display", "block"); sty(r.bub, "left", l + "px"); sty(r.bub, "top", pkR(clamp(b.y, 2, 110)) + "px"); r.bub.style.setProperty("--tx", clamp(pkR(b.x - l - 6), 6, w - 14) + "px"); }
-      else sty(r.bub, "display", "none");
-      r.afx = ""; r.abub = null;
-    });
-    /* 엘리베이터 승객(화분 · 아기 햄찌) */
-    if (!rider) { rider = mk("img", "b", h.world(), { zIndex: "5", display: "none" }); rider.alt = ""; }
-    const v = ride && ride.door > 0 ? ride.R.v : 0;
-    if (v) { const s = v === 1 ? WB.pix(PK.ART.plant, 2) : sprite(doc, BYID.ham, { baby: 1, trim: 1, eyes: "o", arms: Math.floor(tc * 5) % 2 ? "r" : "" }, 2);
-      if (rider._u !== s.url) { rider._u = s.url; rider.src = s.url; } sty(rider, "display", "block"); sty(rider, "width", s.w + "px"); sty(rider, "height", s.h + "px"); sty(rider, "left", pkR(246 - s.w / 2) + "px"); sty(rider, "top", pkR(ride.y + 72 - s.h) + "px"); }
-    else sty(rider, "display", "none");
-    return busy;
-  }
-  function clear() { const tc = h.clockT(); rooms.forEach(r => { html(r.fx, ""); sty(r.bub, "display", "none"); pkProps(V, r, P, tc, true, false, 0); }); if (rider) sty(rider, "display", "none"); }
-  /* 자막: 방금 누른 것(2.6초) · 이스터에그 발견 · 질문 중 → 터미널 */
-  function sub(tc) {
-    const ts = P.toast(tc); if (ts) return `🥚 ${X("이스터에그 발견!", "Easter egg!")} ${P.L(PK.EGG[ts.id].n)} (${ts.n}/8)`;
-    const L = P.last(); if (!L || tc - L.t0 > 2.6) return "";
-    if (L.ask) return ctx.api.openTerminal ? X("↗ 터미널로 이동했어요", "↗ Jumped to the terminal") : X("⌨️ 터미널에서 답해 주세요", "⌨️ Please answer in the terminal");
-    return `${P.tgName(L, h.aName)} · ${L.name}`;
-  }
-  /* 호버: 1px 흰 도트 외곽선 */
-  const OUT = "drop-shadow(1px 0 0 #fff6c8) drop-shadow(-1px 0 0 #fff6c8) drop-shadow(0 1px 0 #fff6c8) drop-shadow(0 -1px 0 #fff6c8) brightness(1.06)";
-  function elsOf(key) { if (!key) return []; const [fk, obj] = key.split("."), r = rooms.find(q => q.fk === fk); if (!r) return []; if (obj === "a") { const a = h.actorOf(r.R); return a ? [a.im] : []; } return (r.els[obj] || []).filter(Boolean); }
-  function hover(t) {
-    const key = t ? t.dataset.pk : null; if (key === (HOV && HOV.key)) return;
-    if (HOV) { elsOf(HOV.key).forEach(e => sty(e, "filter", "")); HOV.el.classList.remove("on"); }
-    HOV = key ? { key, el: t } : null;
-    if (HOV) { const els = elsOf(key); els.forEach(e => sty(e, "filter", OUT)); if (!els.length || key.endsWith(".elev")) t.classList.add("on"); }
-  }
-  return { room, reset, tap, jump, holdKey, car, riding, pose, after, askHot, fast, frame, sub, hover, eggN: () => (P.load(), P.eggN()), reload: () => { if (P.load()) dirty = true; }, busy: tc => P.busy(tc) || riding() };
-}
-
-/* ================= 📋 퇴근 일보 (DAYREP: 공용 규칙·카드 DR · 큰 화면 dayrepBig · 미니 보기 dayrepMini. 본체에는 연결 줄만) =================
+/* ================= 📋 퇴근 일보 (DAYREP: 공용 규칙·카드 DR · 큰 화면 dayrepBig(미니 보기도 같은 코드, 카드는 큰 화면에서). 본체에는 연결 줄만) =================
    데이터 = Core.api.daylog(day) (types/daylog.d.ts, 하루 = 새벽 4시 경계). 화면을 가로채지 않는다: 준비되면 사장님이 종이를 흔들며 알리고, 누르면 발표.
    - 오늘 ready(완료 1건+ · 정오 이후 · 45분 무활동)면 "📋 일보 나왔어요!" → 누르면 "자동 퇴근" 연출(사장님 혼자 불 끄고 발표) → 카드
-   - 🏃 퇴근(HUD) = 바로 "다들 1층으로 모여~" 연출(직원이 없으면 그날 일한 직원이 엘리베이터로 옴) → 카드 · 📋 일보 = 지금까지 일보 카드만
+   - 🏃 퇴근(HUD) = 바로 "다들 사장실로 모여~" 연출(직원이 없으면 그날 일한 직원이 엘리베이터로 옴) → 카드 · 📋 일보 = 지금까지 일보 카드만
    - 고급 옵션 퇴근 시각(cfg.offAt, 기본 끔): 그 시각이 지나면 같은 알림 → "모여~" 연출
    - 다음 날 첫 활동 때 prev.unseen이면 "☀️ 좋은 아침! 어제 일보" 알림 → 어제 카드(출근 장면)
    - 본 일보는 ctx.store("dayrep") = { day, done }로 기억(같은 날 완료 수가 늘지 않으면 다시 알리지 않음), ready인 날은 daylogSeen(day)
@@ -3506,11 +2250,11 @@ function dayrepBig(h) {
   let today = null, note = null, noteAt = 0, lastPoll = -1e9, polling = false, S = null, G = null, card = null, opening = false;
   const born = h.clockT();
   /* 카드 겹: 연출 위 dim + 카드 + 버튼 + 토스트 */
-  const ov = mkEl("div", "dr-ov", view); ov.hidden = true;
+  const ov = mkEl("div", "dr-ov vstick", view); ov.hidden = true;
   ov.innerHTML = `<div class="dr-box"><canvas class="dr-cv" role="img"></canvas><div class="dr-btns">
     <button type="button" data-act="dr-save"></button><button type="button" data-act="dr-hide"></button><button type="button" data-act="dr-copy"></button><button type="button" data-act="dr-close" class="x"></button></div><div class="dr-btns dr-dn" hidden><button type="button" data-act="dn-go"></button></div><div class="dr-toast" role="status"></div></div>`;
   const box = ov.querySelector(".dr-box"), cv = ov.querySelector(".dr-cv"), toastEl = ov.querySelector(".dr-toast");
-  const skip = mkEl("button", "tbtn dr-skip", view); skip.type = "button"; skip.dataset.act = "dr-skip"; skip.hidden = true;
+  const skip = mkEl("button", "tbtn dr-skip vstick", view); skip.type = "button"; skip.dataset.act = "dr-skip"; skip.hidden = true;
   const who = (sid, prov) => { const an = h.animalOf(sid), pk = provKey(prov), ch = BYID[an.id]; const nm = NAME[an.id][en() ? 1 : 0], pname = h.provName(prov);
     return { id: an.id, ch, pk, shiny: an.shiny, emo: EMO[an.id], name: nm, pname, label: `${an.shiny ? "✨" : ""}${EMO[an.id]} ${nm}·${pname}` }; };
   const nowS = () => ctx.now();
@@ -3529,7 +2273,7 @@ function dayrepBig(h) {
   function hud(go, cb) {
     const on = can && !!today && today.done > 0;
     go.hidden = !on; cb.hidden = !on;
-    txt(go, "🏃 " + X("퇴근", "Clock out")); go.title = X("지금 퇴근: 사장님이 직원을 1층에 모아 오늘 일보를 발표해요", "Clock out now: the boss gathers everyone on 1F and presents today's report");
+    txt(go, "🏃 " + X("퇴근", "Clock out")); go.title = X("지금 퇴근: 사장님이 직원을 사장실에 모아 오늘 일보를 발표해요", "Clock out now: the boss gathers everyone in the office and presents today's report");
     txt(cb, "📋 " + X("일보", "Report")); cb.title = note ? X("일보가 나왔어요 · 눌러서 카드 보기", "The report is ready · click to view") : X("지금까지의 일보 미리보기", "Preview today's report so far");
     cb.classList.toggle("on", !!note); cb.classList.toggle("blink", !!note && h.anim());
   }
@@ -3583,7 +2327,7 @@ function dayrepBig(h) {
     const nm = d.mvp ? who(d.mvp.sid, d.mvp.provider) : null, du = DR.dur(d.work, en());
     const done = d.done, big = d.big_count || 0;
     const say = v === "gather" ? [
-      [0, 2.6, kind === "time" ? X("⏰ 퇴근 시간! 다들 1층으로 모여~ 📣", "⏰ Time to go! Everyone to 1F~ 📣") : X("다들 1층으로 모여~! 📣", "Everyone, to the 1st floor~! 📣")],
+      [0, 2.6, kind === "time" ? X("⏰ 퇴근 시간! 다들 사장실로 모여~ 📣", "⏰ Time to go! Everyone to my office~ 📣") : X("다들 사장실로 모여~! 📣", "Everyone, to my office~! 📣")],
       [2.6, tB - .2, X("오늘 하루 정리하자!", "Let's wrap up the day!")],
       [tB + .4, tB + 2, X("오늘 일보 발표합니다! 📋", "Here's today's report! 📋")],
       [tB + 2, tB + 3.5, X(`완료 ${done}건, 큰 일 ${big}건!`, `${done} done, ${big} big one${big === 1 ? "" : "s"}!`)],
@@ -3768,7 +2512,7 @@ function dayrepBig(h) {
   }
   function fitBox() {
     const W0 = view.clientWidth, H0 = view.clientHeight; if (!W0 || !H0) return 1;
-    sty(ov, "left", view.scrollLeft + "px"); sty(ov, "top", view.scrollTop + "px"); sty(ov, "width", W0 + "px"); sty(ov, "height", H0 + "px");   // 보이는 영역에 딱 맞춤(스크롤·좁은 창)
+    const pin = ov.parentNode !== view; sty(ov, "left", pin ? "0" : view.scrollLeft + "px"); sty(ov, "top", pin ? "0" : view.scrollTop + "px"); sty(ov, "width", W0 + "px"); sty(ov, "height", H0 + "px");   // 보이는 영역에 딱 맞춤(큰 화면은 스크롤 밖 .vpin 판이라 0)
     const k = Math.max(.4, Math.min(1.25, (W0 - 16) / (DR.W + 6), (H0 - 16) / (DR.H + 46 + (box.querySelector(".dr-dn").hidden ? 0 : 40))));   // 🍖 회식 버튼 줄이 있으면 그만큼
     sty(box, "transform", `scale(${k})`); return k;
   }
@@ -3863,41 +2607,8 @@ function dayrepBig(h) {
     card: () => (card ? { d: card.d, kind: card.kind } : null), close: () => closeCard(true) };   // 🍖 회식 버튼: 카드 정보 · 닫기(연출도 끝)
 }
 
-/* ---------- 📋 미니 보기: 하단 알림 한 줄 + 사장님이 종이를 듦(카메라 이동 없음) → 누르면 큰 화면에서 카드 ---------- */
-function dayrepMini(h) {
-  const { ctx, mk, sty, txt, X } = h;
-  const api = C.api || {}, can = typeof api.daylog === "function";
-  let today = null, note = null, noteAt = 0, last = -1e9, busy = false;
-  const line = mk("button", "drn", h.lw, { display: "none" }); line.type = "button"; line.dataset.act = "dr";
-  function poll(force) {
-    if (!can || busy || DR.off) return; const tc = h.clockT(); if (!force && tc - last < 60) return; last = tc; busy = true;
-    Promise.resolve(api.daylog("today")).then(d => { today = DR.ok(d) ? d : null; if (d && d.error === "off") DR.off = true; else if (!today) DR.warn("mini", d); DR.fail = 0; }, e => { today = null; DR.warn("mini", e); if (++DR.fail >= 3) DR.off = true; }).finally(() => { busy = false; refresh(); });
-  }
-  function refresh() {
-    let cfg = {}; try { cfg = JSON.parse(ctx.store.get("cfg", "") || "{}") || {}; } catch {}
-    const n = DR.notice(today, DR.memoOf(ctx), cfg.offAt, ctx.now());
-    if ((n && n.kind + n.day) !== (note && note.kind + note.day)) noteAt = h.clockT();
-    note = n;
-  }
-  /* 그리기: 자막이 비었을 때만 알림 줄(질문·완료 자막이 먼저) */
-  function frame(sub) {
-    const on = !!note && !sub;
-    sty(line, "display", on ? "block" : "none");
-    if (on) txt(line, note.kind === "morning" ? X("☀️ 어제 일보 · 좋은 아침! ▸", "☀️ Yesterday's report · good morning! ▸") : X(`📋 오늘 일보 도착! 완료 ${note.done} · 🎉${note.big} ▸`, `📋 Today's report! ${note.done} done · 🎉${note.big} ▸`));
-    line.setAttribute("aria-label", X("누르면 큰 화면에서 일보 카드를 열어요", "Opens the report card in the full window"));
-  }
-  function tap() {
-    if (!note) return;
-    ctx.store.set("drOpen", JSON.stringify({ kind: note.kind, day: note.day, t: Date.now() }));   // 큰 화면이 1초 안에 카드를 연다
-    if (ctx.api.showMain) ctx.api.showMain();
-  }
-  ctx.every(1000, () => { poll(false); refresh(); });
-  ctx.after(1500, () => poll(true));
-  return { frame, tap, note: () => note, age: tc => tc - noteAt, tip: () => X("📋 누르면 큰 화면에서 일보 카드를 열어요", "📋 Click to open the report card in the full window") };
-}
-
-/* ================= 🎨 층 꾸미기 (DECOR: 카탈로그·저장·소품 그리기 공용 · 큰 화면 decorBig · 미니 보기 decorMini. 본체에는 연결 줄만) =================
-   완료로 모은 자금(💰)으로 층마다 소품을 사서 칸(벽 2 · 책상 1 · 바닥 2)에 둔다. 사장실 상점(SHOP 7종)은 그대로, 층 소품은 층마다 따로 산다.
+/* ================= 🎨 층 꾸미기 (DECOR: 카탈로그·저장·소품 그리기 공용 · 큰 화면 decorBig(미니 보기도 같은 코드). 본체에는 연결 줄만) =================
+   완료로 모은 자금(💰)으로 층마다 소품을 사서 칸(벽 2 · 책상 1 · 바닥 2)에 둔다. 사장실 상점(SHOP 7종)은 #197에서 없애고 산 값을 돌려줬다(SAVE.OLD_SHOP).
    - 층 키 = 프로젝트 이름(session.project): 세션이 바뀌어도 꾸밈 유지. 7일 넘게 안 온 프로젝트의 소품은 창고(wh)로 → 다시 오면 그대로 복원(택배로 돌아옴)
    - 옮기기 무료(같은 종류 칸끼리 · 다른 층으로도) · 되팔기 50%
    - 직원(동물)마다 좋아하는 소품 2개(LIKES): 두면 하트, 쉴 때(idle) 그 옆에 가서 쉼
@@ -3935,16 +2646,16 @@ const DECOR = (() => {
   const POSTER = { claude: { T: "#ff9a5c", t: "#fff1e0", S: "#ffe36b", W: "#c8502a" }, codex: { T: "#5fcf8a", t: "#eafff0", S: "#fff6a0", W: "#2f8a55" }, gemini: { T: "#7a8cff", t: "#eef0ff", S: "#ffe36b", W: "#3a4ac0" }, other: { T: "#b4b8c8", t: "#f4f4f8", S: "#ffe36b", W: "#5a5f72" } };
   /* 카탈로그 (가격: 시안 4 가격표 — 작은 것 반나절 · 중간 하루 · 큰 것 1~2일, 한 층 5칸 ≈ 1,200 = 하루 반) */
   const CAT = { v: 1, packs: [{ id: "base", n: ["기본 소품", "Basics"], art: {}, items: [
-    { id: "cactus", slot: "desk", p: 80, lv: 1, a: "cactus", n: ["선인장", "Cactus"] },
-    { id: "plush", slot: "desk", p: 180, lv: 1, a: "plush", n: ["곰 인형", "Teddy"] },
-    { id: "tank", slot: "desk", p: 400, lv: 1, a: "tank", n: ["어항", "Fish tank"] },
+    { id: "cactus", slot: "desk", p: 120, lv: 1, a: "cactus", n: ["선인장", "Cactus"] },
+    { id: "plush", slot: "desk", p: 300, lv: 1, a: "plush", n: ["곰 인형", "Teddy"] },
+    { id: "tank", slot: "desk", p: 480, lv: 1, a: "tank", n: ["어항", "Fish tank"] },
     { id: "poster", slot: "wall", p: 150, lv: 1, a: "poster", n: ["포스터", "Poster"], note: ["AI 색 테마", "AI colors"] },
     { id: "clock", slot: "wall", p: 200, lv: 1, a: "clock", n: ["벽시계", "Clock"] },
-    { id: "neon", slot: "wall", p: 500, lv: 4, n: ["네온사인", "Neon sign"] },
-    { id: "plant", slot: "floor", p: 120, lv: 1, a: "plant3", n: ["화분", "Plant"], note: ["날마다 자라요", "Grows daily"] },
-    { id: "lamp", slot: "floor", p: 220, lv: 1, a: "lamp", n: ["스탠드", "Floor lamp"] },
-    { id: "rug", slot: "floor", p: 260, lv: 1, a: "rug", n: ["러그", "Rug"] },
-    { id: "snack", slot: "floor", p: 600, lv: 3, a: "snack", n: ["간식 바", "Snack bar"] },
+    { id: "neon", slot: "wall", p: 700, lv: 1, n: ["네온사인", "Neon sign"] },
+    { id: "plant", slot: "floor", p: 150, lv: 1, a: "plant3", n: ["화분", "Plant"], note: ["날마다 자라요", "Grows daily"] },
+    { id: "lamp", slot: "floor", p: 300, lv: 1, a: "lamp", n: ["스탠드", "Floor lamp"] },
+    { id: "rug", slot: "floor", p: 400, lv: 1, a: "rug", n: ["러그", "Rug"] },
+    { id: "snack", slot: "floor", p: 900, lv: 1, a: "snack", n: ["간식 바", "Snack bar"] },
   ] },
   /* 🎃 할로윈(10/20~11/7). 줄 그림 batg는 아래 stamp로 조립 */
   { id: "halloween", n: ["할로윈", "Halloween"], e: "🎃", win: { from: [10, 20], to: [11, 7] }, art: {
@@ -3955,11 +2666,27 @@ const DECOR = (() => {
     hwpot: { r: [".KKKKKKKKKKKKKK.", "KGGLGGGGGGLGGGGK", "KKKKKKKKKKKKKKKK", ".KDDDDDDDDDDDDK.", "KDDHDDDDDDDDDDDK", "KDHDDDDDDDDDDDDK", "KDHDDDDDDDDDDDDK", "KDDDDDDDDDDDDDDK", ".KDDDDDDDDDDDDK.", "..KKKKKKKKKKKK..", "..KK.RYR.RYR.KK.", ".KK..RRR.RRR..KK"], p: { K, G: "#7adf6a", L: "#c8ff9a", D: "#4a4060", H: "#7a7096", R: "#ff8a3d", Y: "#ffd23f" } },
   }, items: [
     { id: "hw_web", slot: "wall", p: 150, lv: 1, a: "hwweb", n: ["거미줄", "Spider web"] },
-    { id: "hw_bats", slot: "wall", p: 240, lv: 1, a: "hwbats", n: ["박쥐 가랜드", "Bat garland"], dx: -4 },
+    { id: "hw_bats", slot: "wall", p: 300, lv: 1, a: "hwbats", n: ["박쥐 가랜드", "Bat garland"], dx: -4 },
     { id: "hw_candy", slot: "desk", p: 180, lv: 1, a: "hwcandy", n: ["사탕 바구니", "Candy bucket"], hi: ["사탕이다! 하나만…", "Candy! Just one…"] },
-    { id: "hw_jack", slot: "desk", p: 300, lv: 1, a: "hwjack", n: ["호박 등불", "Pumpkin lamp"], note: ["반짝반짝", "Flickers"], hi: ["해피 할로윈! 🎃", "Happy Halloween! 🎃"] },
-    { id: "hw_ghost", slot: "floor", p: 380, lv: 1, a: "hwghost", n: ["꼬마 유령", "Little ghost"], note: ["둥실둥실", "Floats"], hi: ["으앗, 유령?! 👻", "Eek, a ghost?! 👻"] },
-    { id: "hw_pot", slot: "floor", p: 800, lv: 1, a: "hwpot", n: ["마녀 솥", "Cauldron"], ltd: 1, hi: ["보글보글… 뭐가 나올까?", "Bubble bubble… what's brewing?"] },
+    { id: "hw_jack", slot: "desk", p: 400, lv: 1, a: "hwjack", n: ["호박 등불", "Pumpkin lamp"], note: ["반짝반짝", "Flickers"], hi: ["해피 할로윈! 🎃", "Happy Halloween! 🎃"] },
+    { id: "hw_ghost", slot: "floor", p: 480, lv: 1, a: "hwghost", n: ["꼬마 유령", "Little ghost"], note: ["둥실둥실", "Floats"], hi: ["으앗, 유령?! 👻", "Eek, a ghost?! 👻"] },
+    { id: "hw_pot", slot: "floor", p: 1200, lv: 1, a: "hwpot", n: ["마녀 솥", "Cauldron"], ltd: 1, hi: ["보글보글… 뭐가 나올까?", "Bubble bubble… what's brewing?"] },
+  ] },
+  /* 🏢 사옥 소품(#197 3b): 사장실(2F)·로비(1F) 칸에만 놓음(hq: 1) — 옛 사장실 상점의 커피머신·액자·트로피를 도트 그림으로 되살림 + 소파·정수기·사훈 */
+  { id: "office", n: ["사옥 소품", "Office"], e: "🏢", hq: 1, art: {
+    ofcoffee: { r: ["..KKKKKKKKKK..", "..KSSSSSSSSK..", "..KRRRRRRRRK..", "..KSSSSSSSSK..", "..KSKKKKKKSK..", "..KS..KK..SK..", "..KS......SK..", "..KS..WW..SK..", "..KS..WW..SK..", "..KKKKKKKKKK..", "KKKKKKKKKKKKKK", "KBBBBBBBBBBBBK", "KDDDDDKKDDDDDK", "KDDDDDKKDDDDDK", "KDDDDYKKYDDDDK", "KDDDDDKKDDDDDK", "KDDDDDKKDDDDDK", "KKKKKKKKKKKKKK", ".KK........KK."], p: { K, S: "#c8ccd8", R: "#e04848", W: "#ffffff", B: "#d9a066", D: "#b07848", Y: "#ffd23f" } },
+    oftrophy: { r: ["...KKKKKKKK...", "KKKYWYYYYyyKKK", "KYKYWYYYYyyKyK", "KYKYYYYYYyyKyK", ".KKYYYYYYyyKK.", "...KYYYYyyK...", "....KYYYyK....", ".....KYyK.....", ".....KYyK.....", "....KYYyyK....", "...KKKKKKKK...", "...KDDDDDDK...", "...KDKKKKDK...", "...KDKYYKDK...", "...KDKKKKDK...", "..KDDDDDDDDK..", "..KddddddddK..", ".KKKKKKKKKKKK."], p: { K, Y: "#ffd23f", y: "#c9940f", W: "#fff6c0", D: "#8a5a3a", d: "#6a3a2a" } },
+    ofsofa: { r: ["..KKKKKKKKKKKKKKKKKKKKKKKK..", "..KHHHHHHHHHHKKHHHHHHHHHHK..", "..KPPkPPPPkPPKKPPkPPPPkPPK..", "..KPPHPPPPHPPKKPPHPPPPHPPK..", "KKKPPPPPPPPPPKKPPPPPPPPPPKKK", "KQQKKKKKKKKKKKKKKKKKKKKKKQQK", "KQQLLLLLLLLLLKKLLLLLLLLLLQQK", "KQQLLLLLLLLLLKKLLLLLLLLLLQQK", "KQQKKKKKKKKKKKKKKKKKKKKKKQQK", "KQQQQQQQQQQQQQQQQQQQQQQQQQQK", "KKKKKKKKKKKKKKKKKKKKKKKKKKKK", ".KY......................YK."], p: { K, P: "#3aa8a0", H: "#7fe0d0", k: "#1e6a64", Q: "#2a7a74", L: "#5fcfc0", Y: "#ffd23f" } },
+    ofwater: { r: ["...KKKK...", "..KAAAAK..", ".KAWAAAAK.", ".KAWAAAAK.", ".KAAAAAAK.", ".KAAAAAAK.", "..KAAAAK..", "...KAAK...", ".KKKKKKKK.", ".KEEEEEEK.", ".KERKKUEK.", ".KEEEEEEK.", ".KEEEEEEK.", ".KEKKKKEK.", ".KEK..KEK.", ".KEKKKKEK.", ".KEEEEEEK.", ".KEEEEEEK.", ".KKKKKKKK."], p: { K, A: "#9fdcff", W: "#ffffff", E: "#eef0f6", R: "#e04848", U: "#5aa8ff" } },
+    ofportrait: { r: ["YYYYYYYYYYYYYY", "YKKKKKKKKKKKKY", "YKqqCqCCqCqqKY", "YKqFCCCCCCFqKY", "YKFIFFFFFFIFKY", "YKFFFFFFFFFFKY", "YKFFLLLLLLFFKY", "YKFLKLLLLKLFKY", "YKFPLLKKLLPFKY", "YKqFLLLLLLFqKY", "YKqBBWTTWBBqKY", "YKBBBBTTBBBBKY", "YKKKKKKKKKKKKY", "YYYYYYYYYYYYYY"], p: { K, Y: "#ffd23f", q: "#8a2d3c", C: "#ffd23f", F: "#b87a4a", I: "#ff9aa8", L: "#ffe7c4", P: "#ff9aa8", B: "#34457f", W: "#ffffff", T: "#e85050" } },
+    ofmotto: { r: ["KDDDDDDDDK", ".KPPPPPPK.", ".KPPPPPPK.", ".KPPPPPPK.", ".KPPPPPPK.", ".KPPPPPPK.", ".KPPPPPPK.", ".KPPPPPPK.", ".KPPPPPPK.", ".KPPPPPPK.", ".KPPPPPPK.", ".KPPPPPPK.", ".KPPPPPPK.", ".KPPPRRPK.", ".KPPPRRPK.", ".KPPPPPPK.", "KDDDDDDDDK", "..K....K.."], p: { K, D: "#6a3a2a", P: "#fff6e0", R: "#e04848" } },
+  }, items: [
+    { id: "of_motto", slot: "wall", p: 150, lv: 1, a: "ofmotto", n: ["사훈 족자", "Motto scroll"], note: ["칼퇴", "LGTM"] },
+    { id: "of_portrait", slot: "wall", p: 400, lv: 1, a: "ofportrait", n: ["사장님 초상화", "Boss portrait"] },
+    { id: "of_water", slot: "floor", p: 450, lv: 1, a: "ofwater", n: ["정수기", "Water cooler"], note: ["꼬르륵", "Glugs"] },
+    { id: "of_coffee", slot: "floor", p: 800, lv: 1, a: "ofcoffee", n: ["커피머신", "Coffee machine"], note: ["김이 나요", "Steams"] },
+    { id: "of_sofa", slot: "floor", p: 1500, lv: 1, a: "ofsofa", n: ["소파", "Sofa"] },
+    { id: "of_trophy", slot: "floor", p: 4800, lv: 1, a: "oftrophy", n: ["트로피", "Trophy"], note: ["반짝", "Gleams"] },
   ] },
   /* 🎰 뽑기 소품(#86): 팔지 않음(gacha: 1 — packOpen false) · 1층 뽑기 기계에서 나오고 GACHA 저장의 보관함에서 책상 칸에 놓음. p = 도감 값어치(되팔기 없음, 빼면 보관함으로) */
   { id: "gacha", n: ["뽑기 소품", "Gacha finds"], e: "🎰", gacha: 1, art: {
@@ -4014,7 +2741,15 @@ const DECOR = (() => {
   const SLOTN = { W1: ["벽 1", "Wall 1"], W2: ["벽 2", "Wall 2"], D1: ["책상", "Desk"], F1: ["바닥 1", "Floor 1"], F2: ["바닥 2", "Floor 2"] };
   /* 칸 기준점: 벽 = 위 가운데, 책상·바닥 = 아래 가운데. 큰 화면(층 좌표, B = 층 바닥선) · 미니 보기(방 좌표, FY = 132).
      큰 화면 벽 2는 간판(x 522~, y 40~) 위로 올려 둠(시안보다 20px 위) */
-  const bigAt = (slot, B) => ({ W1: { x: 296, y: 24 }, W2: { x: 600, y: 2 }, D1: { x: 320, y: B - 26 }, F1: { x: 160, y: B - 2 }, F2: { x: 618, y: B - 2 } })[slot];
+  /* 🏢 사장실(2F)·로비(1F) 꾸미기 칸(#197 3b): 프로젝트가 아니라 건물에 붙음 — 저장 키 ":boss"·":lobby"(폴더 이름엔 ":"가 거의 없음) · 창고로 가지 않음.
+     칸은 벽 2 · 바닥 2(책상 칸 없음 — 사장님 책상은 머그·모니터·결재함으로 참). 사장실: 벽 1 = 왼쪽 창과 리셋 시계 사이 · 벽 2 = 모니터와 왼쪽 창 사이 · 바닥 = 창 아래(질문 자리 왼쪽).
+     로비: 벽 1·바닥 1 = 회전문 왼쪽 · 벽 2 = 자판기 위 · 바닥 2 = 뽑기 기계와 자판기 사이 */
+  const HQ = [":boss", ":lobby"], isHQ = p => p === ":boss" || p === ":lobby";
+  const HQ_SLOTS = ["W1", "W2", "F1", "F2"];
+  const slotsFor = p => isHQ(p) ? HQ_SLOTS : SLOTS;
+  const HQ_AT = { ":boss": B => ({ W1: { x: 477, y: 24 }, W2: { x: 305, y: 24 }, F1: { x: 410, y: B - 2 }, F2: { x: 502, y: B - 2 } }),   // 바닥 2는 질문 자리(ASK_X 598) 왼쪽 — 질문하는 직원이 소품을 가리지 않게
+    ":lobby": B => ({ W1: { x: 66, y: 44 }, W2: { x: 505, y: 24 }, F1: { x: 66, y: B - 2 }, F2: { x: 455, y: B - 2 } }) };
+  const bigAt = (slot, B, p) => (isHQ(p) ? HQ_AT[p](B) : { W1: { x: 296, y: 24 }, W2: { x: 600, y: 2 }, D1: { x: 320, y: B - 26 }, F1: { x: 160, y: B - 2 }, F2: { x: 618, y: B - 2 } })[slot];
   const MINI = { W1: { x: 69, y: 27 }, W2: { x: 207, y: 30 }, D1: { x: 57, y: 102 }, F1: { x: 33, y: 132 }, F2: { x: 194, y: 132 } };
   const MSC = { plant: 3, cactus: 3 };   // 미니 보기에서 작은 화분·선인장은 한 단계 크게
   const zOf = (id, kind) => id === "rug" ? 2 : kind === "desk" ? 10 : kind === "floor" ? 7 : 3;
@@ -4044,7 +2779,7 @@ const DECOR = (() => {
   function sweep(d, now, live) {
     let ch = false;
     Object.keys(d.fl).forEach(p => {
-      const F = d.fl[p]; if (live.has(p) || now - (F.seen || 0) <= AWAY) return;
+      const F = d.fl[p]; if (isHQ(p) || live.has(p) || now - (F.seen || 0) <= AWAY) return;   // 🏢 사장실·로비는 창고로 가지 않음
       if (Object.keys(F.s).length) d.wh[p] = { s: F.s, at: F.at, put: now };
       delete d.fl[p]; ch = true;
     });
@@ -4087,6 +2822,11 @@ const DECOR = (() => {
         h += `<i style="position:absolute;left:${bx}px;top:${o.anim ? 0 : -sc * 2}px;width:${z}px;height:${z}px;background:#c8ff9a;border:1px solid #3a8a3a;${o.anim ? `--b:${sc * 5}px;opacity:0;animation:stu-hwbub 1.45s linear ${(-i * .48).toFixed(2)}s infinite` : "opacity:.7"}"></i>`; }
       if (o.dark) h = `<i style="position:absolute;left:${-s.w / 4}px;top:${-s.h / 2}px;width:${s.w * 1.5}px;height:${s.h}px;background:radial-gradient(ellipse at 50% 70%,rgba(122,223,106,.3),transparent 65%);pointer-events:none"></i>` + h;
     }
+    if (id === "of_motto") h += `<b style="position:absolute;left:${sc * 2}px;top:${sc * 2}px;width:${sc * 6}px;font:900 ${sc * 5}px/1.1 sans-serif;color:#2e2040;text-align:center;writing-mode:vertical-rl;letter-spacing:${o.en ? 0 : sc}px">${o.en ? "LGTM" : "칼퇴"}</b>`;   // 🏢 사훈(세로 글씨)
+    if (id === "of_coffee" && o.anim) for (let i = 0; i < 2; i++) { const u = (t * .5 + i / 2) % 1; h += `<i style="position:absolute;left:${sc * (6 + i) + Math.round(Math.sin(u * 6 + i) * sc)}px;top:${Math.round(sc * (6 - u * 9))}px;width:${sc}px;height:${sc}px;background:#fff;opacity:${(.8 * (1 - u)).toFixed(2)}"></i>`; }   // ☕ 잔에서 김
+    if (id === "of_coffee" && o.pour) h += `<i style="position:absolute;left:${Math.round(sc * 6.5)}px;top:${sc * 6}px;width:${sc}px;height:${sc * (Math.floor(t * 5) % 2 ? 2 : 1)}px;background:#6a3a1e"></i>`;   // 🏢 직원이 따르는 중: 졸졸
+    if (id === "of_water" && o.anim && (o.pour || t % 9 < 1.2)) { const u = o.pour ? (t % .7) / .7 : (t % 9) / 1.2; h += `<i style="position:absolute;left:${sc * 4}px;top:${Math.round(sc * (6 - u * 4))}px;width:${sc * 2}px;height:${sc * 2}px;border-radius:50%;background:#fff;opacity:.85"></i>`; }   // 💧 9초마다 꼬르륵(기포 하나) · 🏢 직원이 따르면 0.7초마다
+    if (id === "of_trophy" && o.anim && t % 6 < .6) h += `<i style="position:absolute;left:${sc * 3}px;top:${sc}px;width:${sc}px;height:${sc * 3}px;background:#fff"></i><i style="position:absolute;left:${sc * 2}px;top:${sc * 2}px;width:${sc * 3}px;height:${sc}px;background:#fff"></i>`;   // 🏆 6초마다 반짝(+)
     if (id === "ga_fan" && o.anim && Math.floor(t * 8) % 2) h = pimg(ART.gafan2, sc, 0, 0);   // 🎰 날개가 빙글(정지면 그대로)
     if (id === "ga_lava" && o.anim && Math.floor(t / 1.6) % 2) h = pimg(ART.galava2, sc, 0, 0);   // 몽글몽글(1.6초마다 덩어리가 오르내림)
     if (id === "ga_lava" && o.dark) h = `<i style="position:absolute;left:${-s.w}px;top:${-s.h / 4}px;width:${s.w * 3}px;height:${s.h * 1.4}px;background:radial-gradient(ellipse at 50% 50%,rgba(255,120,170,.35),transparent 65%);pointer-events:none"></i>` + h;
@@ -4128,9 +2868,10 @@ const DECOR = (() => {
   /* 🎰 뽑기 소품(한 개뿐): 어디(층·창고)에 놓였나 · 모두 회수(지운 칸 목록) */
   const findAt = (d, id) => { for (const m of [d.fl, d.wh]) for (const p of Object.keys(m)) for (const sl of Object.keys(m[p].s || {})) if (m[p].s[sl] === id) return { p, sl, wh: m === d.wh }; return null; };
   function pull(d, id) { const out = []; for (let at = findAt(d, id); at; at = findAt(d, id)) { const e = (at.wh ? d.wh : d.fl)[at.p]; delete e.s[at.sl]; if (e.at) delete e.at[at.sl]; out.push(at); } return out; }
-  return { findAt, pull, PACK, SDEV, devSeason, packOpen, onSale, seasons, seasonKey, untilOf, ART, CAT, ITEMS, LIKES, SLOTS, KIND, SLOTN, MINI, MSC, VER, DAY, bigAt, load, dump, touch, sweep, plantArt, likeSlot, itemHTML, boxHTML, canHTML, hearts, place, nameOf, hasPlant };
+  return { findAt, pull, PACK, SDEV, devSeason, packOpen, onSale, seasons, seasonKey, untilOf, ART, CAT, ITEMS, LIKES, SLOTS, KIND, SLOTN, HQ, isHQ, slotsFor, MINI, MSC, VER, DAY, bigAt, load, dump, touch, sweep, plantArt, likeSlot, itemHTML, boxHTML, canHTML, hearts, place, nameOf, hasPlant };
 })();
 
+/* @test-end DECOR */
 /* ---------- 🎨 큰 화면: HUD [🎨 꾸미기] → 층 탭 → 칸 → 소품 카드(택배로 배달). h = 스튜디오 본체 연결 ---------- */
 function decorBig(h) {
   const { ctx, doc, win, mkEl, sty, txt, html, X } = h, D = DECOR, en = () => ctx.lang === "en";
@@ -4142,25 +2883,41 @@ function decorBig(h) {
   /* 🎰 뽑기 소품: 가졌고(한 개) 아직 어느 책상(층·창고)에도 안 놓였으면 놓을 수 있음 */
   const gaPk = id => !!D.ITEMS[id] && D.ITEMS[id].pack === "gacha";
   const placedAt = id => D.findAt(d, id);
-  const dl = [], react = new Map(), water = new Map();   // 택배 { p, slot, id, t0 } · 새 소품 반응 프로젝트 → { id, t0 } · 물 주기 프로젝트 → t0
+  const dl = [], react = new Map(), water = new Map();
+  /* 🏢 사옥 소품 반응(#197 5c): 사장실·로비에 산 소품이 도착하면 사장님 한마디(사장실이 한가할 때 4.5초, 1분 넘게 밀리면 생략) · 질문 마친 직원이 가끔(3번에 1번) 사장실 소품에 한마디 */
+  let hqR = null;   // { id, tq: 도착 시각, t0: 말하기 시작 }
+  const HQ_BOSS = { of_motto: ["사훈 걸었다! 오늘도 칼퇴 📜", "Motto's up! Ship it and go home 📜"], of_portrait: ["내 초상화 잘 나왔네~ 😎", "My portrait came out great~ 😎"],
+    of_water: ["정수기 왔다! 다들 물 많이 마셔요 💧", "Water cooler's here! Stay hydrated 💧"], of_coffee: ["커피머신 왔다! 김 나는 것 좀 봐 ☕", "Coffee machine! Look at that steam ☕"],
+    of_sofa: ["소파 푹신하다~ 손님 오면 여기 앉혀야지 🛋️", "So comfy~ guests sit here from now on 🛋️"], of_trophy: ["트로피다! 우리 스튜디오 최고 🏆", "A trophy! Best studio ever 🏆"] };
+  const HQ_STAFF = { of_motto: ["사훈… 칼퇴 꼭 지킬게요! 📜", "That motto… I'll leave on time! 📜"], of_portrait: ["초상화 사장님 닮았어요 ㅎㅎ", "The portrait looks just like you!"],
+    of_water: ["물 한 잔 마시고 갈게요 💧", "Grabbing some water on the way 💧"], of_coffee: ["커피 향 좋네요 ☕", "Smells like good coffee ☕"],
+    of_sofa: ["소파 한 번 앉아 봐도 돼요? 🛋️", "Can I try the sofa? 🛋️"], of_trophy: ["트로피 멋져요! ✨", "Nice trophy! ✨"] };   // 택배 { p, slot, id, t0 } · 새 소품 반응 프로젝트 → { id, t0 } · 물 주기 프로젝트 → t0
   let G = null, float = null, cap = "";
   const tray = mkEl("div", "dc-tray", h.main); tray.hidden = true;
+  const dock = () => !h.app.classList.contains("narrow");   // 🎨 넓은 창이면 꾸미기 판이 오른쪽 패널(직원·로그) 자리에 — 건물은 원래 크기(#197 4단계) · 좁은 창은 건물 위
+  /* 고른 층을 화면 가운데로(층이 많아 세로 스크롤일 때) */
+  const focusFl = now => { const r = G && G.fl.find(x => x.p === ui.p), v = h.main.querySelector(".view"); if (!r || !r.F || !v || v.scrollHeight <= v.clientHeight + 1) return;   // 건물 창(.view)만 — 바깥은 안 건드림
+    const calm = now || !h.anim(), fr = r.F.getBoundingClientRect(), vr = v.getBoundingClientRect(), th = ui.on && !dock() ? tray.offsetHeight + 8 : 0;   // 좁은 창이면 판 아래 보이는 곳 가운데
+    const top = Math.round(v.scrollTop + (fr.top + fr.bottom) / 2 - (vr.top + th + (vr.height - th) / 2));
+    try { v.scrollTo({ top: Math.max(0, top), behavior: calm ? "auto" : "smooth" }); } catch { v.scrollTop = Math.max(0, top); } };
   const plus = mkEl("div", "dc-plus", h.app, { display: "none" });
   const keyOf = f => f && f.s && f.s.project || "";
-  const slotsOf = r => r.meet ? ["W2", "F1"] : D.SLOTS;   // 회의 배치(화이트보드·테이블)에선 벽 2·바닥 1만 보임 — 회의가 끝나면 그대로 돌아옴
+  const slotsOf = r => r.meet ? ["W2", "F1"] : D.slotsFor(r.p);   // 회의 배치(화이트보드·테이블)에선 벽 2·바닥 1만 보임 — 회의가 끝나면 그대로 돌아옴 · 🏢 사장실·로비는 벽 2·바닥 2
+  const pName = p => p === ":boss" ? X("사장실", "Boss office") : p === ":lobby" ? X("로비", "Lobby") : p;   // 로그·안내 글에 쓰는 층 이름
   const nm = id => D.nameOf(id, en()), sn = sl => D.SLOTN[sl][en() ? 1 : 0];
   const josa = (w, a, b) => { const c = String(w).charCodeAt(String(w).length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? a : b; };
-  const floorN = r => (h.n() + 1 - r.i) + "F";
+  const floorN = r => (h.n() + 2 - r.i) + "F";   // 1층 = 로비(#201)
   const cell = p => d.fl[p] || (d.fl[p] = { s: {}, at: {}, seen: nowS(), wilt: 0 });
   const liked = (an, id) => (D.LIKES[an] || []).includes(id);
   /* 🎃 지금 열린 시즌 팩들의 키 · 판을 열어 본 키(sp = 쉼표로 이은 키 — 옛 저장의 키 하나짜리도 그대로 읽힘) */
   const seaKeys = () => { const t = nowS(); return D.seasons(t).map(pk => ({ pk, k: D.seasonKey(pk, t) })); };
   const seenSet = () => new Set(String(d.sp || "").split(",").filter(Boolean));
-  const ownIt = id => !!id && !!D.ITEMS[id];   // 모르는 소품(다운그레이드 · 새 버전 팩) 가드
+  const ownIt = id => !!id && !!D.ITEMS[id];
+  const okAt = (id, p) => !id || !D.ITEMS[id] || !D.PACK[D.ITEMS[id].pack].hq || D.isHQ(p);   // 🏢 사옥 소품(hq 팩)은 사장실·로비 칸에만   // 모르는 소품(다운그레이드 · 새 버전 팩) 가드
 
   /* 상태 → 층마다 touch(창고 복원·시듦) · 오래 안 온 층은 창고로 */
   function read(floors, tc, first) {
-    const now = nowS(), live = new Set(floors.map(keyOf).filter(Boolean));
+    const now = nowS(), live = new Set(floors.map(keyOf).filter(Boolean).concat(D.HQ));   // 🏢 사장실·로비는 늘 보임
     let ch = false;
     live.forEach(p => { const r = D.touch(d, p, now); if (!r) return; ch = ch || r.ch;
       if (r.back) r.back = r.back.filter(sl => { const id = d.fl[p].s[sl]; if (!gaPk(id)) return true; d.fl[p].s[sl] = null; const dup = placedAt(id); d.fl[p].s[sl] = id;   // 🎰 창고에서 돌아온 뽑기 소품이 그새 다른 책상에 있으면(한 개뿐) 여기서 뺌
@@ -4176,18 +2933,19 @@ function decorBig(h) {
   const sig = () => Object.keys(d.fl).filter(f2).sort().join(",");
 
   function build(o) {
-    G = { fl: [], boss: null };
+    G = { fl: [] };
     o.FL.forEach((fl, i) => {
-      if (i === o.n) { G.boss = mkEl("div", "b dc-dim", fl.F, { left: "0", top: "0", width: "860px", height: "100%", display: "none", zIndex: "58" }); return; }
-      const f = fl.f; if (!f) return;
-      const r = { i, F: fl.F, B: fl.B, f, p: keyOf(f), meet: f.layout === "meet", el: {}, sl: {}, fishX: 1 };
+      const hq = i === o.n ? ":boss" : fl.lobby ? ":lobby" : "", f = hq ? null : fl.f; if (!hq && !f) return;   // 🏢 사장실(2F)·로비(1F)도 꾸밀 층(#197 3b)
+      const r = { i, F: fl.F, B: fl.B, f, p: hq || keyOf(f), hq: !!hq, meet: !!f && f.layout === "meet", el: {}, sl: {}, hit: {}, fishX: 1 };
       D.SLOTS.forEach(sl => { r.el[sl] = mkEl("div", "b dc-it", fl.F, { display: "none" }); });
       r.fx = mkEl("div", "b dc-fx", fl.F, { left: "0", top: "0", zIndex: "41" });
       r.dim = mkEl("div", "b dc-dim", fl.F, { left: "0", top: "0", width: "860px", height: "100%", display: "none", zIndex: "58" }); r.dim.dataset.act = "dc-tab"; r.dim.dataset.p = r.p;
       slotsOf(r).forEach(sl => {
-        const a = D.bigAt(sl, fl.B), k = D.KIND[sl], w = k === "wall" ? 56 : k === "desk" ? 50 : 70, hh = k === "wall" ? 56 : k === "desk" ? 44 : 50;
+        const a = D.bigAt(sl, fl.B, r.p), k = D.KIND[sl], w = k === "wall" ? 56 : k === "desk" ? 50 : 70, hh = k === "wall" ? 56 : k === "desk" ? 44 : 50;
         const e = r.sl[sl] = mkEl("div", "b dc-slot", fl.F, { left: (a.x - w / 2) + "px", top: (k === "wall" ? a.y - 4 : a.y - hh) + "px", width: w + "px", height: hh + "px", display: "none" });
         e.dataset.act = "dc-slot"; e.dataset.slot = sl; e.dataset.p = r.p;
+        const hb = r.hit[sl] = mkEl("div", "b dc-hit", fl.F, { left: e.style.left, top: e.style.top, width: w + "px", height: hh + "px", display: "none" });   // 건물이 작게 보일 때 넓힌 누르기 자리(본체 z 66 아래)
+        hb.dataset.act = "dc-slot"; hb.dataset.slot = sl; hb.dataset.p = r.p;
       });
       G.fl.push(r);
     });
@@ -4212,33 +2970,35 @@ function decorBig(h) {
   const WATER_AT = 4.6;
   function earn(f, amt, tc) {
     float = { amt, t0: tc };
-    const p = keyOf(f), F = d.fl[p];
-    if (F && F.wilt) { F.wilt = 0; if (!D.hasPlant(F)) { save(); return; }   // 시든 화분을 되팔거나 옮긴 층: 플래그만 정리(물 줄 화분이 없음)
-      F.wat = nowS() + WATER_AT; water.set(p, tc + WATER_AT); save(); h.log("💧", X(`${p} 화분에 물 줬어요`, `Watered the plant at ${p}`)); }
+    [keyOf(f), ...D.HQ].forEach(p => {   // 🏢 사장실·로비 화분은 어느 층이 완료해도 물 줌
+      const F = d.fl[p]; if (!F || !F.wilt) return;
+      F.wilt = 0; if (!D.hasPlant(F)) { save(); return; }   // 시든 화분을 되팔거나 옮긴 층: 플래그만 정리(물 줄 화분이 없음)
+      F.wat = nowS() + WATER_AT; water.set(p, tc + WATER_AT); save(); h.log("💧", X(`${pName(p)} 화분에 물 줬어요`, `Watered the plant at ${pName(p)}`)); });
   }
 
   function frame(T, tc, anim) {
     if (!G) return;
     const dk = dark(), now = nowS(), date = new Date(), still = !anim;
     G.fl.forEach(r => {
-      const F = d.fl[r.p], s = F ? F.s : {}, vis = slotsOf(r), a = h.actors.get(r.f.sid), ax = a && a.x != null ? a.x : 385;
+      const F = d.fl[r.p], s = F ? F.s : {}, vis = slotsOf(r), a = r.f ? h.actors.get(r.f.sid) : null, ax = a && a.x != null ? a.x : 385;
       D.SLOTS.forEach(sl => {
         const e = r.el[sl], id = vis.includes(sl) ? s[sl] : null, del = anim && id ? dl.find(x => x.p === r.p && x.slot === sl) : null, u = del ? tc - del.t0 : 9;
         if (!id || !D.ITEMS[id] || u < 1.1) { sty(e, "display", "none"); return; }
-        const at = D.bigAt(sl, r.B), tgt = ax < at.x ? .1 : .85;
+        const at = D.bigAt(sl, r.B, r.p), tgt = ax < at.x ? .1 : .85;
         if (id === "tank") r.fishX = anim ? lerp(r.fishX, tgt, .05) : tgt;
-        const it = D.place(id, sl, at, 3, { t: T, anim, fishX: r.fishX + (anim ? .06 * Math.sin(T * 1.7) : 0), fishDir: tgt < .5 ? -1 : 1, dark: dk, prov: r.f.pk, plant: id === "plant" ? (water.has(r.p) && tc < water.get(r.p) + 1.1 ? "wilt" : D.plantArt(F, sl, now)) : null, now: date });
+        const pour = anim && (id === "of_water" || id === "of_coffee") && [...h.actors.values()].some(x => x.hq && x.hq.ph === "use" && x.hq.p === r.p && x.hq.sl === sl && !x.moving && tc - x.hq.t < 1.2);   // 🏢 직원이 따르는 중
+        const it = D.place(id, sl, at, 3, { t: T, anim, pour, en: en(), fishX: r.fishX + (anim ? .06 * Math.sin(T * 1.7) : 0), fishDir: tgt < .5 ? -1 : 1, dark: dk, prov: r.f ? r.f.pk : "claude", plant: id === "plant" ? (water.has(r.p) && tc < water.get(r.p) + 1.1 ? "wilt" : D.plantArt(F, sl, now)) : null, now: date });
         sty(e, "display", "block"); sty(e, "left", it.x + "px"); sty(e, "top", it.y + "px"); sty(e, "width", it.w + "px"); sty(e, "height", it.ht + "px"); sty(e, "zIndex", String(it.z));
         const pop = u < 1.35 ? ease((u - 1.1) / .25) : 1; sty(e, "transform", pop < 1 ? `scale(${pop.toFixed(2)})` : "");
         html(e, it.h);
       });
       let fx = "";
-      if (anim) dl.forEach(x => { const u = tc - x.t0; if (x.p === r.p && u >= 0 && u < 1.4 && vis.includes(x.slot)) fx += D.boxHTML(D.bigAt(x.slot, r.B), D.KIND[x.slot], 3, u); });
+      if (anim) dl.forEach(x => { const u = tc - x.t0; if (x.p === r.p && u >= 0 && u < 1.4 && vis.includes(x.slot)) fx += D.boxHTML(D.bigAt(x.slot, r.B, r.p), D.KIND[x.slot], 3, u); });
       const w = water.get(r.p), psl = vis.find(sl => s[sl] === "plant");
-      if (w != null && anim && psl && tc >= w && tc - w < 1.6) fx += D.canHTML(D.bigAt(psl, r.B), 3, tc - w);
+      if (w != null && anim && psl && tc >= w && tc - w < 1.6) fx += D.canHTML(D.bigAt(psl, r.B, r.p), 3, tc - w);
       if (w != null && tc - w > 2) water.delete(r.p);
       /* 하트: 새 소품이 좋아하는 거면(반응 중) · 좋아하는 소품 옆에서 쉴 때 · 일하다 가끔(45초에 한 번 1.5초) */
-      if (a && a.par === r.F && !a.moving && a.loc === "home") {
+      if (a && r.f && a.par === r.F && !a.moving && a.loc === "home") {
         const R = react.get(r.p), lk = D.likeSlot(F, r.f.animal);
         if (R && liked(r.f.animal, R.id) && tc - R.t0 >= 1.1 && tc - R.t0 < 3.4) fx += D.hearts(T, ax + 60, r.B - 60, 3, .2, still);
         else if (lk && a.restX != null && a.x === a.restX) fx += D.hearts(T, ax + 34, r.B - 72, 2, 0, still);
@@ -4249,14 +3009,13 @@ function decorBig(h) {
       const sel = ui.on && ui.p === r.p;
       sty(r.dim, "display", ui.on && ui.p && !sel ? "block" : "none");
       Object.keys(r.sl).forEach(sl => {
-        const e = r.sl[sl], on = sel, cur = on && ui.slot === sl, hold = ui.hold && D.KIND[ui.hold.slot] === D.KIND[sl] && !(ui.hold.p === r.p && ui.hold.slot === sl);
-        sty(e, "display", on ? "flex" : "none"); if (!on) return;
+        const e = r.sl[sl], on = sel, cur = on && ui.slot === sl, hold = ui.hold && D.KIND[ui.hold.slot] === D.KIND[sl] && !(ui.hold.p === r.p && ui.hold.slot === sl) && okAt(ui.hold.id, r.p) && okAt(s[sl], ui.hold.p);
+        sty(e, "display", on ? "flex" : "none"); sty(r.hit[sl], "display", on ? "block" : "none"); if (!on) return;
         const c = "b dc-slot" + (s[sl] ? " full" : "") + (cur ? " cur" : "") + (cur && anim && Math.floor(T * 4) % 2 ? " blk" : "") + (hold ? " drop" : "") + (ui.hold && !hold && !(ui.hold.p === r.p && ui.hold.slot === sl) ? " off" : "");
         if (e.className !== c) e.className = c;
         txt(e, s[sl] ? "" : "+ " + sn(sl));
       });
     });
-    if (G.boss) sty(G.boss, "display", ui.on && ui.p ? "block" : "none");
     while (dl.length && tc - dl[0].t0 > 3) dl.shift();
     /* 자금 옆 숫자: 살 때 −(빨강, 아래로) · 벌 때 +(금색, 위로) */
     const fu = float ? tc - float.t0 : 9;
@@ -4271,11 +3030,12 @@ function decorBig(h) {
   function floorsUI() {   // 층 탭: 프로젝트마다 하나(위층부터)
     const M = h.model(), seen = new Set(), out = [];
     M.floors.forEach((f, i) => { const p = keyOf(f); if (!p || seen.has(p)) return; seen.add(p); out.push({ p, f, i }); });
+    out.push({ p: ":boss", f: null, i: h.n(), hq: "👔" }, { p: ":lobby", f: null, i: h.n() + 1, hq: "🏛️" });   // 🏢 사장실(2F)·로비(1F)
     return out;
   }
   function card(id, F, an) {
     const it = D.ITEMS[id], lv = h.lv(), funds = h.funds(), here = F && F.s[ui.slot] === id, full = F && F.s[ui.slot] && !here;
-    const lock = lv < it.lv, poor = funds < it.p && !here, like = liked(an, id), ih = D.itemHTML(id, id === "rug" || id === "snack" ? 2 : 3, { t: 0, fishX: .5, prov: "claude", plant: id === "plant" ? "plant3" : null });
+    const lock = lv < it.lv, poor = funds < it.p && !here, like = liked(an, id), ih = D.itemHTML(id, id === "rug" || id === "snack" || id === "of_sofa" ? 2 : 3, { t: 0, en: en(), fishX: .5, prov: "claude", plant: id === "plant" ? "plant3" : null });
     const k = Math.min(1, 64 / ih.ht, 92 / ih.w), other = F ? D.SLOTS.filter(sl => sl !== ui.slot && F.s[sl] === id) : [];
     const cls = "dc-card" + (here ? " here" : lock ? " lock" : full ? " dis" : poor ? " poor" : "") + (D.PACK[it.pack].win ? " sea" : "");
     const capT = here ? X(`${it.n[0]} · 이 칸에 놓여 있어요 · 옮기기는 무료, 되팔면 💰${Math.floor(it.p / 2)}`, `${it.n[1]} · placed here · moving is free, sell for 💰${Math.floor(it.p / 2)}`)
@@ -4291,7 +3051,7 @@ function decorBig(h) {
   /* 🎰 뽑기 소품 카드: 값 대신 보관함 상태 — 놓기(무료) · 다른 책상에 있음(↔ 옮기기로) · 여기 놓임 */
   function gcard(id, F) {
     const it = D.ITEMS[id], here = F && F.s[ui.slot] === id, at = here ? null : placedAt(id), full = F && F.s[ui.slot] && !here, dv = !!(ga() && ga().dev());
-    const where = at ? (h.hideText() ? X(at.wh ? "창고" : "다른 층", at.wh ? "storage" : "another floor") : at.wh ? X(`창고(${at.p})`, `storage (${at.p})`) : X(`${at.p} 층`, `${at.p}`)) : "";   // 🤫면 프로젝트 이름 대신
+    const where = at ? (h.hideText() ? X(at.wh ? "창고" : "다른 층", at.wh ? "storage" : "another floor") : at.wh ? X(`창고(${at.p})`, `storage (${at.p})`) : X(`${pName(at.p)} 층`, `${pName(at.p)}`)) : "";   // 🤫면 프로젝트 이름 대신
     const ih = D.itemHTML(id, 3, { t: 0 }), k = Math.min(1, 64 / ih.ht, 92 / ih.w);
     const capT = here ? X(`${it.n[0]} · 여기 놓여 있어요 · 빼면 보관함으로(되팔기 없음)`, `${it.n[1]} · placed here · removing puts it back in storage (no selling)`)
       : dv ? X("개발용 쿼리(?gacha=)에선 놓지 않아요(꾸밈 저장에 남지 않게)", "Not placed with the dev query (?gacha=) so decor isn't saved")
@@ -4305,64 +3065,97 @@ function decorBig(h) {
   function renderTray() {
     tray.hidden = !ui.on; if (!ui.on) return;
     const fs = floorsUI(), cur = fs.find(x => x.p === ui.p), hide = h.hideText(), funds = h.funds();
-    const chips = fs.map(x => `<button type="button" class="dc-chip${x.p === ui.p ? " on" : ""}" data-act="dc-tab" data-p="${esc(x.p)}" data-dcap="${esc(X(`${floorN({ i: x.i })} ${hide ? "🤫" : x.p} 층 꾸미기 · 꾸밈은 프로젝트에 붙어 있어요`, `Decorate ${floorN({ i: x.i })} ${hide ? "🤫" : x.p} · decor stays with the project`))}">${EMO[x.f.animal]} ${floorN({ i: x.i })} ${esc(hide ? "🤫" : cut(x.p, 14))}</button>`).join("");
+    const chips = fs.map(x => `<button type="button" class="dc-chip${x.p === ui.p ? " on" : ""}" data-act="dc-tab" data-p="${esc(x.p)}" data-dcap="${esc(x.hq ? X(`${floorN({ i: x.i })} ${pName(x.p)} 꾸미기 · 건물에 붙어 있어서 늘 그대로예요`, `Decorate ${floorN({ i: x.i })} ${pName(x.p)} · it belongs to the building, so it always stays`) : X(`${floorN({ i: x.i })} ${hide ? "🤫" : x.p} 층 꾸미기 · 꾸밈은 프로젝트에 붙어 있어요`, `Decorate ${floorN({ i: x.i })} ${hide ? "🤫" : x.p} · decor stays with the project`))}">${x.hq || EMO[x.f.animal]} ${floorN({ i: x.i })} ${esc(x.hq ? pName(x.p) : hide ? "🤫" : cut(x.p, 14))}</button>`).join("");
     const whN = Object.keys(d.wh).length;
-    let body;
+    let body, acts = "";
     const gc = ga() ? ga().count() : null;
     if (ui.gdex && ga()) body = ga().dex();
     else if (!cur) body = `<div class="msg">👆 ${X("꾸밀 층을 골라요 · 층 꾸밈은 <b>프로젝트</b>에 붙어서 세션이 새로 열려도 그대로예요", "Pick a floor · decor sticks to the <b>project</b>, so it stays when a new session opens")}${whN ? ` · 📦 ${X(`창고에 ${whN}층 보관 중(7일 넘게 안 온 프로젝트, 다시 오면 복원)`, `${whN} floor(s) in storage (back when the project returns)`)}` : ""}</div>`;
+    else if (!ui.slot && cur.hq) body = `<div class="msg">👆 ${X(`${floorN({ i: cur.i })} ${pName(cur.p)}의 칸(벽 2 · 바닥 2)을 눌러요 · 건물에 붙은 꾸밈이라 창고로 가지 않아요`, `Click a spot on ${floorN({ i: cur.i })} ${pName(cur.p)} (2 wall · 2 floor) · it belongs to the building, never goes to storage`)}</div>`;
     else if (!ui.slot) { const an = cur.f.animal, L = D.LIKES[an] || [];
       const tr = h.treats ? h.treats(h.model().floors.filter(f => keyOf(f) === ui.p)) : "";   // 🍩 그 층(프로젝트) 직원에게 간식 — TREAT 블록
       const gw = ga() ? ga().row(h.model().floors.filter(f => keyOf(f) === ui.p)) : "";   // 👒 뽑은 액세서리 씌우기
       body = `<div class="msg${tr || gw ? " sm" : ""}">👆 ${X(`${floorN({ i: cur.i })} ${h.aName(an)} 층의 칸(벽 2 · 책상 1 · 바닥 2)을 눌러요`, `Click a spot on ${floorN({ i: cur.i })} (2 wall · 1 desk · 2 floor)`)} · ${EMO[an]} ${X("좋아하는 것", "Likes")}: ${L.map(id => esc(nm(id))).join(", ")}${cur.f.layout === "meet" ? " · " + X("회의 중엔 벽 2·바닥 1만 보여요", "During a meeting only wall 2 · floor 1 show") : ""}</div>${tr}${gw}`; }
     else {
-      const F = d.fl[ui.p], kind = D.KIND[ui.slot], an = cur.f.animal, have = F && F.s[ui.slot];
+      const F = d.fl[ui.p], kind = D.KIND[ui.slot], an = cur.f ? cur.f.animal : "", have = F && F.s[ui.slot];
       /* 팩 순서대로: 기본 → 시즌 팩(기간 안이면 🎃 머리표 + 카드, 기간 밖이면 이 칸에 놓인 것만 — 되팔기·옮기기용) */
       const now = nowS();
-      body = `<div class="cards">` + D.CAT.packs.map(pk => { const ids = pk.items.filter(it => it.slot === kind && (D.packOpen(pk, now) || have === it.id || (pk.gacha && ga() && ga().has(it.id)))).map(it => it.id); if (!ids.length) return "";
+      body = `<div class="cards">` + D.CAT.packs.filter(pk => !pk.hq || D.isHQ(ui.p)).map(pk => { const ids = pk.items.filter(it => it.slot === kind && (D.packOpen(pk, now) || have === it.id || (pk.gacha && ga() && ga().has(it.id)))).map(it => it.id); if (!ids.length) return "";
         if (pk.gacha) return `<span class="dc-sec ga" data-dcap="${esc(X("1층 🎰 뽑기 기계에서 나온 소품 · 팔지 않아요 · 한 개씩이라 한 책상에만 · 빼면 보관함으로", "From the 🎰 machine on 1F · not for sale · one each, so one desk at a time · removing puts it back in storage"))}"><b>🎰</b>${X("뽑기", "Gacha")}</span>` + ids.map(id => gcard(id, F)).join("");
-        const on = D.packOpen(pk, now), head = pk.win ? `<span class="dc-sec${on ? "" : " past"}" data-dcap="${esc(on ? X(`${pk.n[0]} 시즌 소품 · ${D.untilOf(pk)}까지만 살 수 있어요 · 산 소품은 시즌이 끝나도 그대로예요`, `${pk.n[1]} items · on sale until ${D.untilOf(pk)} · what you buy stays after the season`) : X("지난 시즌 소품 · 옮기기·되팔기는 그대로 돼요", "Past-season item · you can still move or sell it"))}"><b>${pk.e || "🎁"}</b>${esc(pk.n[en() ? 1 : 0])}<em>${on ? X(`${D.untilOf(pk)}까지`, `until ${D.untilOf(pk)}`) : X("시즌 끝", "Season over")}</em></span>` : "";
+        const on = D.packOpen(pk, now), head = pk.win ? `<span class="dc-sec${on ? "" : " past"}" data-dcap="${esc(on ? X(`${pk.n[0]} 시즌 소품 · ${D.untilOf(pk)}까지만 살 수 있어요 · 산 소품은 시즌이 끝나도 그대로예요`, `${pk.n[1]} items · on sale until ${D.untilOf(pk)} · what you buy stays after the season`) : X("지난 시즌 소품 · 옮기기·되팔기는 그대로 돼요", "Past-season item · you can still move or sell it"))}"><b>${pk.e || "🎁"}</b>${esc(pk.n[en() ? 1 : 0])}<em>${on ? X(`${D.untilOf(pk)}까지`, `until ${D.untilOf(pk)}`) : X("시즌 끝", "Season over")}</em></span>` : pk.hq ? `<span class="dc-sec" data-dcap="${esc(X("사장실·로비에만 놓는 소품 · 옛 사장실 상점의 커피머신·액자·트로피가 도트 그림으로 돌아왔어요", "Only for the boss office and lobby · the old shop's coffee machine, frame and trophy are back as pixel art"))}"><b>${pk.e}</b>${esc(pk.n[en() ? 1 : 0])}</span>` : "";
         return head + ids.map(id => card(id, F, an)).join(""); }).join("")
         /* ❔ 이 버전이 모르는 소품(새 버전에서 산 시즌 팩 등 — 다운그레이드): 저장은 그대로 두고 카드만 보여 줌 · 되팔기 없음(값을 모름) · 옮기기는 같은 종류 칸끼리라 안전 */
         + (have && !ownIt(have) ? `<button type="button" class="dc-card here unk" aria-disabled="true" data-dcap="${esc(X("새 버전에서 산 소품이에요 · 이 버전에선 보이지 않지만 저장은 그대로라 앱을 다시 올리면 돌아와요 · 옮기기만 돼요", "Item from a newer version · hidden here but kept, it comes back when you update · move only"))}"><span class="art unk">❔</span><span class="ft"><span>${X("새 버전 소품", "Newer item")}</span><b>✓ ${X("놓음", "Placed")}</b></span></button>` : "") + `</div>`;
       const hv = ownIt(have) ? D.ITEMS[have] : null, back = hv ? Math.floor(hv.p / 2) : 0;
-      if (have && !ui.hold) body = body.replace(/<\/div>$/, `<div class="acts"><button type="button" class="dc-btn" data-act="dc-move" data-dcap="${esc(X("다른 칸(같은 종류 · 다른 층도)으로 옮겨요 · 무료", "Move to another spot of the same kind (any floor) · free"))}">↔ ${X("옮기기", "Move")}</button>${hv && gaPk(have) ? `<button type="button" class="dc-btn" data-act="dc-sell" data-dcap="${esc(X("뽑기 소품은 팔지 않아요 · 빼면 보관함으로 가고 다른 책상에 다시 놓을 수 있어요", "Gacha finds aren't sold · removing puts it back in storage for another desk"))}">📦 ${X("빼기", "Remove")}</button>` : hv ? `<button type="button" class="dc-btn sell" data-act="dc-sell" data-dcap="${esc(X(`되팔면 산 값의 반 💰${back}을 돌려받아요`, `Sell back for half: 💰${back}`))}">💰 ${X("되팔기", "Sell")} +${back}</button>` : ""}</div></div>`);
+      if (have && !ui.hold) acts = `<span class="dt-on">✓ ${esc(sn(ui.slot))}</span><button type="button" class="dc-btn" data-act="dc-move" data-dcap="${esc(X("다른 칸(같은 종류 · 다른 층도)으로 옮겨요 · 무료", "Move to another spot of the same kind (any floor) · free"))}">↔ ${X("옮기기", "Move")}</button>${hv && gaPk(have) ? `<button type="button" class="dc-btn" data-act="dc-sell" data-dcap="${esc(X("뽑기 소품은 팔지 않아요 · 빼면 보관함으로 가고 다른 책상에 다시 놓을 수 있어요", "Gacha finds aren't sold · removing puts it back in storage for another desk"))}">📦 ${X("빼기", "Remove")}</button>` : hv ? `<button type="button" class="dc-btn sell" data-act="dc-sell" data-dcap="${esc(X(`되팔면 산 값의 반 💰${back}을 돌려받아요`, `Sell back for half: 💰${back}`))}">💰 ${X("되팔기", "Sell")} +${back}</button>` : ""}`;
     }
-    const holdT = ui.hold ? `<span class="hold">↔ ${esc(nm(ui.hold.id))} · ${X("옮길 칸을 눌러요", "click where to put it")} <button type="button" class="dc-btn" data-act="dc-cancel">${X("취소", "Cancel")}</button></span>` : "";
-    html(tray, `<div class="hd"><b class="ti">🎨 ${X("꾸미기", "Decorate")}</b>${chips}<span class="sp"></span>${D.seasons(nowS()).map(pk => `<span class="sea" data-dcap="${esc(X(`${pk.n[0]} 시즌 소품을 ${D.untilOf(pk)}까지 팔아요 · 칸을 누르면 보여요`, `${pk.n[1]} items on sale until ${D.untilOf(pk)} · pick a spot to see them`))}">${pk.e || "🎁"} ${X(`${D.untilOf(pk)}까지`, `until ${D.untilOf(pk)}`)}</span>`).join("")}${holdT}${cur && ui.slot && !ui.hold ? `<span class="where">${floorN({ i: cur.i })} · ${esc(sn(ui.slot))} ${X("칸", "")}</span>` : ""}${gc ? `<button type="button" class="dc-btn ga-dexb${ui.gdex ? " on" : ""}" data-act="dc-gdex" data-dcap="${esc(X("1층 🎰 뽑기 기계에서 모은 것 · 빈칸은 실루엣", "What you got from the 🎰 machine on 1F · blanks are silhouettes"))}">📖 ${X("뽑기 도감", "Gacha")} ${gc.have}/${gc.all}</button>` : ""}<span class="fund">💰 ${funds.toLocaleString("en-US")}</span><button type="button" class="dc-btn ok" data-act="dc-done">✓ ${X("완료", "Done")}</button></div><div class="bd">${body}</div><div class="dc-cap"></div>`);
-    txt(tray.querySelector(".dc-cap"), cap || X("옮기기 무료 · 되팔기 50% · 7일 넘게 안 온 프로젝트의 소품은 창고로 갔다가 다시 오면 돌아와요", "Moving is free · selling returns 50% · items of projects unseen for 7 days go to storage and come back with the project"));
+    if (ui.hold) acts = `<span class="hold">↔ ${esc(nm(ui.hold.id))} · ${X("옮길 칸을 눌러요", "click where to put it")}</span><button type="button" class="dc-btn" data-act="dc-cancel">${X("취소", "Cancel")}</button>`;
+    const out = `<div class="hd"><b class="ti">🎨 ${X("꾸미기", "Decorate")}</b>${D.seasons(nowS()).map(pk => `<span class="sea" data-dcap="${esc(X(`${pk.n[0]} 시즌 소품을 ${D.untilOf(pk)}까지 팔아요 · 칸을 누르면 보여요`, `${pk.n[1]} items on sale until ${D.untilOf(pk)} · pick a spot to see them`))}">${pk.e || "🎁"} ${X(`${D.untilOf(pk)}까지`, `until ${D.untilOf(pk)}`)}</span>`).join("")}<span class="sp"></span><span class="fund">💰 ${funds.toLocaleString("en-US")}</span><button type="button" class="dc-btn ok" data-act="dc-done">✓ ${X("완료", "Done")}</button></div><div class="chips">${chips}${gc ? `<span class="dc-gsep"></span><button type="button" class="dc-chip dc-ga" data-act="dc-ga" data-dcap="${esc(X(`캡슐 뽑기 · 한 번 💰${ga().price} · 1층 🎰 기계를 눌러도 돼요`, `Capsule machine · 💰${ga().price} a spin · or click the 🎰 machine on 1F`))}">🎰 ${X("뽑기", "Gacha")}</button><button type="button" class="dc-chip ga-dexb${ui.gdex ? " on" : ""}" data-act="dc-gdex" data-dcap="${esc(X("1층 🎰 뽑기 기계에서 모은 것 · 빈칸은 실루엣", "What you got from the 🎰 machine on 1F · blanks are silhouettes"))}">📖 ${gc.have}/${gc.all}</button>` : ""}</div><div class="bd">${body}</div><div class="dc-det"><div class="dt-info"></div>${acts ? `<div class="dt-acts">${acts}</div>` : ""}</div>`;
+    if (out === lastOut) { if (!hov || cap) detail(cap ? null : hov); return; } lastOut = out;   // 읽기 전용 안내(cap)는 가리킨 카드보다 먼저   // 같은 내용이면 DOM을 건드리지 않음(상세 칸·포커스·스크롤 그대로)
+    const keyOf2 = e => !e || !e.dataset ? "" : e.dataset.act ? [e.dataset.act, e.dataset.id, e.dataset.p, e.dataset.slot, e.dataset.sid, e.dataset.k, e.dataset.s].join("|") : "cap|" + (e.dataset.dcap || "");   // 단추는 자리로(설명은 자금 따라 바뀜) · 설명만 있는 칸은 설명으로
+    const bd0 = tray.querySelector(".bd"), cs0 = tray.querySelector(".cards"), sT = bd0 ? bd0.scrollTop : 0, sL = cs0 ? cs0.scrollLeft : 0;
+    const hk = hov && hov.isConnected ? keyOf2(hov) : "", fa = doc.activeElement, fk = fa && tray.contains(fa) ? keyOf2(fa) : "";
+    html(tray, out);
+    const bd1 = tray.querySelector(".bd"), cs1 = tray.querySelector(".cards"); if (bd1) bd1.scrollTop = sT; if (cs1) cs1.scrollLeft = sL;
+    const find = k => k ? [...tray.querySelectorAll("[data-act],[data-dcap]")].find(e => keyOf2(e) === k) || null : null;
+    const fe = find(fk); if (fe) try { fe.focus({ preventScroll: true }); } catch {}
+    hov = find(hk); detail(cap ? null : hov);
   }
-  ctx.listen(tray, "mouseover", e => { const c = e.target.closest ? e.target.closest("[data-dcap]") : null, v = c ? c.dataset.dcap : ""; if (v !== cap) { cap = v; const ce = tray.querySelector(".dc-cap"); if (ce) txt(ce, cap || X("옮기기 무료 · 되팔기 50% · 7일 넘게 안 온 프로젝트의 소품은 창고로 갔다가 다시 오면 돌아와요", "Moving is free · selling returns 50% · items of projects unseen for 7 days go to storage and come back with the project")); } });
-  ctx.listen(tray, "mouseleave", () => { if (cap) { cap = ""; renderTray(); } });
+  let lastOut = "";
+  /* 📋 고정 상세 영역(#197 4단계): 가리킨(포커스한) 카드의 그림·이름·값·잠금 이유·좋아함 — 아무것도 안 가리키면 이 칸에 놓인 소품, 없으면 안내 */
+  const HINT = () => X("옮기기 무료 · 되팔기 50% · 7일 넘게 안 온 프로젝트의 소품은 창고로 갔다가 다시 오면 돌아와요", "Moving is free · selling returns 50% · items of projects unseen for 7 days go to storage and come back with the project");
+  function detail(c) {
+    const box = tray.querySelector(".dt-info"); if (!box) return;
+    if (!c && !cap) c = tray.querySelector(".dc-card.here");   // 기본: 이 칸에 놓인 소품
+    const v = c ? c.dataset.dcap : cap, a = c && c.classList.contains("dc-card") ? c.querySelector(".art") : null;
+    if (!a) { html(box, `<p class="dt-tx">${esc(v || (ui.gdex ? X("📖 칸에 올리면 이름·등급이 나와요 · 빈칸은 아직 못 뽑은 것", "📖 Hover a cell for its name and tier · blanks are not found yet") : HINT()))}</p>`); box.className = "dt-info"; return; }
+    const nmE = c.querySelector(".ft span"), pr = c.querySelector(".ft b"), lk = c.querySelector(".like"), nt = c.querySelector(".note");
+    const aw = parseFloat(a.style.width) || 64, ah = parseFloat(a.style.height) || 64, k = Math.min(1, 58 / ah, 70 / aw);   // 상세 칸(76×64) 안에 맞춤
+    html(box, `<div class="dt-art"><span class="art" style="width:${aw}px;height:${ah}px;transform:translateX(-50%) scale(${k.toFixed(3)})">${a.innerHTML}</span></div><div class="dt-tx"><div class="dt-h"><b>${esc(nmE ? nmE.textContent : "")}</b>${pr ? `<i>${esc(pr.textContent)}</i>` : ""}</div>${nt || lk ? `<div class="dt-m">${nt ? `<span>${esc(nt.textContent)}</span>` : ""}${lk ? `<span class="lk">${esc(lk.textContent)}</span>` : ""}</div>` : ""}<p>${esc(v || "")}</p></div>`);
+    box.className = "dt-info it" + (c.classList.contains("lock") ? " lock" : c.classList.contains("poor") ? " poor" : "");
+  }
+  let hov = null;
+  const point = e => { const t = e.target.closest ? e.target : null; if (!t || t.closest(".dt-info")) return;   // 상세 그림·글 위에선 그대로 · 옮기기·되팔기 단추(.dt-acts)는 설명만 바꿈(단추 줄은 다시 그리지 않음)
+    if (t.closest(".dc-det") && !t.closest("[data-dcap]")) return;
+    const c = t.closest("[data-dcap]"); if (c === hov) return; hov = c; cap = ""; detail(c); };   // 다른 것을 가리키면 읽기 전용 안내도 걷음
+  ctx.listen(tray, "mouseover", point); ctx.listen(tray, "focusin", point);
+  ctx.listen(tray, "mouseleave", () => { hov = null; if (cap) cap = ""; detail(null); });
 
   function set(on) {
-    if (ui.on === !!on) return;
+    if (ui.on === !!on) return; lastOut = ""; hov = null;
     ui.on = !!on; ui.slot = null; ui.hold = null; ui.gdex = false; cap = "";
-    if (on && !ui.p) { const fs = floorsUI(); if (fs.length === 1) ui.p = fs[0].p; }
+    if (on && !ui.p) { const fs = floorsUI().filter(x => !x.hq); if (fs.length === 1) ui.p = fs[0].p; }   // 직원 층이 하나면 그 층부터(🏢 사장실·로비 탭은 늘 있음)
     if (on && !D.devSeason()) { const ks = seaKeys().map(x => x.k), sp = ks.join(","); if (ks.length && ks.some(k => !seenSet().has(k))) { d.sp = sp; save(); } }   // 🎃 이번 시즌 판을 열어 봄 → 버튼 점 거둠(개발용 ?season= 쿼리면 저장 안 함)
     h.app.classList.toggle("dc-on", ui.on);
-    renderTray(); h.layout(); h.kick(); h.hud();
+    renderTray(); h.layout(); h.kick(); h.hud(); if (ui.on && ui.p) focusFl();
   }
-  function deliver(p, slot, id, tc) { dl.push({ p, slot, id, t0: tc }); react.set(p, { id, t0: tc }); d.last = { p, slot, id, t: Date.now() }; }
+  function deliver(p, slot, id, tc) { dl.push({ p, slot, id, t0: tc }); if (!D.isHQ(p)) react.set(p, { id, t0: tc }); /* 직원 반응은 직원 층만(사장실·로비엔 pose가 없어 지워지지 않음) */ d.last = { p, slot, id, t: Date.now() }; }
   function tap(act, b) {
     const tc = h.clockT();
     if (act === "dc-toggle") return set(!ui.on);
     if (!ui.on) return;
     if (act === "dc-done") return set(false);
     if (act === "dc-gdex") { ui.gdex = !ui.gdex; ui.hold = null; return renderTray(); }
+    if (act === "dc-ga") { if (!ga()) return; const p0 = ui.p; ui.p = ":lobby"; focusFl(true); ui.p = p0; ga().open(); return; }   // 🎰 뽑기 판(1층 기계 위)을 엶 — 기계가 화면 밖이면 로비로 스크롤 · 꾸미기 판은 그대로
     if (act === "dc-tab" || act === "dc-slot") ui.gdex = false;
-    if (act === "dc-tab") { if (ui.p !== b.dataset.p) { ui.p = b.dataset.p; ui.slot = null; } }
+    /* 더 새 버전이 쓴 꾸밈 저장(d.ro)·본체 저장(h.ro, #197 — 되팔면 소품만 지워지고 대금은 저장 안 됨)은 저장이 막히므로 사기·되팔기·옮기기도 막는다(#195 — 되팔면 자금만 오르고 소품은 새로고침 때 돌아와 무한 되팔기) */
+    if ((d.ro || h.ro()) && (act === "dc-buy" || act === "dc-sell" || act === "dc-move" || (act === "dc-slot" && ui.hold))) {
+      ui.hold = null; cap = X("새 버전 저장이라 보기만 돼요 · 앱을 업데이트해요", "Saved by a newer version · update to edit");
+      return renderTray();
+    }
+    if (act === "dc-tab" || act === "dc-slot") cap = "";   // 다른 층·칸으로 가면 읽기 전용 안내를 걷음
+    if (act === "dc-tab") { if (ui.p !== b.dataset.p) { ui.p = b.dataset.p; ui.slot = null; } if (b.classList.contains("dc-chip")) focusFl(); }   // 층 탭은 같은 층을 다시 눌러도 가운데로
     else if (act === "dc-slot") {
       const p = b.dataset.p, sl = b.dataset.slot;
       if (ui.hold) {   // 옮기기: 같은 종류 칸이면 놓기(차 있으면 맞바꿈)
         const H = ui.hold;
-        if (D.KIND[sl] === D.KIND[H.slot] && !(H.p === p && H.slot === sl)) {
+        if (D.KIND[sl] === D.KIND[H.slot] && !(H.p === p && H.slot === sl) && okAt(H.id, p) && okAt(d.fl[p] && d.fl[p].s[sl], H.p)) {   // 🏢 사옥 소품은 사장실·로비끼리만(맞바꿀 소품도)
           const A = cell(H.p), Bc = cell(p), other = Bc.s[sl], oat = Bc.at[sl];
           Bc.s[sl] = H.id; Bc.at[sl] = A.at[H.slot] || nowS();
           if (other) { A.s[H.slot] = other; A.at[H.slot] = oat || nowS(); } else { delete A.s[H.slot]; delete A.at[H.slot]; }
           if (H.id === "plant") Bc.wilt = A.wilt && H.p === p ? A.wilt : 0;
           deliver(p, sl, H.id, tc); react.delete(p); save();
-          h.log("↔", X(`${nm(H.id)} 옮김 → ${p} ${sn(sl)}`, `Moved ${nm(H.id)} → ${p} ${sn(sl)}`));
+          h.log("↔", X(`${nm(H.id)} 옮김 → ${pName(p)} ${sn(sl)}`, `Moved ${nm(H.id)} → ${pName(p)} ${sn(sl)}`));
           if (sl === "F2" || H.slot === "F2") h.rebuild();
           ui.hold = null; ui.p = p; ui.slot = sl;
         }
@@ -4378,13 +3171,14 @@ function decorBig(h) {
     }
     else if (act === "dc-buy") {
       const id = b.dataset.id, it = D.ITEMS[id], p = ui.p, sl = ui.slot;
-      if (!it || !p || !sl || D.KIND[sl] !== it.slot || !D.onSale(id, nowS())) return renderTray();   // 🎃 시즌이 끝난 팩은 못 삼(판을 열어 둔 채 기간이 지나도)
+      if (!it || !p || !sl || D.KIND[sl] !== it.slot || !D.onSale(id, nowS()) || !okAt(id, p)) return renderTray();   // 🏢 사옥 소품은 사장실·로비에만   // 🎃 시즌이 끝난 팩은 못 삼(판을 열어 둔 채 기간이 지나도)
       const F = cell(p);
-      if (F.s[sl] || h.lv() < it.lv || h.funds() < it.p) return renderTray();
-      h.spend(it.p); F.s[sl] = id; F.at[sl] = nowS(); if (id === "plant") F.wilt = 0;
+      if (F.s[sl] || h.lv() < it.lv || !h.pay(it.p)) return renderTray();   // 💰 결제가 되어야 놓음(지갑이 자금·읽기 전용 확인)
+      F.s[sl] = id; F.at[sl] = nowS(); if (id === "plant") F.wilt = 0;
       deliver(p, sl, id, tc); float = { amt: -it.p, t0: tc }; save(); h.saveNow();
+      if (D.isHQ(p)) hqR = { id, tq: tc, t0: null };   // 🏢 사장님 한마디(택배가 열린 뒤)
       const f = h.model().floors.find(x => keyOf(x) === p), lk = f && liked(f.animal, id);
-      h.log("📦", X(`${nm(id)} 샀어요 · ${p} ${sn(sl)} −${it.p}${lk ? ` · ${h.aName(f.animal)}${josa(h.aName(f.animal), "이", "가")} 좋아해요 ♥` : ""}`, `Bought ${nm(id)} for ${p} ${sn(sl)} −${it.p}${lk ? ` · ${h.aName(f.animal)} loves it ♥` : ""}`));
+      h.log("📦", X(`${nm(id)} 샀어요 · ${pName(p)} ${sn(sl)} −${it.p}${lk ? ` · ${h.aName(f.animal)}${josa(h.aName(f.animal), "이", "가")} 좋아해요 ♥` : ""}`, `Bought ${nm(id)} for ${pName(p)} ${sn(sl)} −${it.p}${lk ? ` · ${h.aName(f.animal)} loves it ♥` : ""}`));
       if (sl === "F2") h.rebuild();
     }
     else if (act === "dc-sell" && d.fl[ui.p] && gaPk(d.fl[ui.p].s[ui.slot])) {   // 🎰 빼기 → 보관함(되팔기 없음)
@@ -4394,7 +3188,7 @@ function decorBig(h) {
     else if (act === "dc-sell") {
       const F = d.fl[ui.p], id = F && F.s[ui.slot]; if (!id || !ownIt(id)) return renderTray();   // ❔ 모르는 소품은 되팔지 않음(지우면 새 버전에서 잃음)
       const back = Math.floor(D.ITEMS[id].p / 2);
-      delete F.s[ui.slot]; delete F.at[ui.slot]; h.spend(-back); float = { amt: back, t0: tc }; save(); h.saveNow();
+      delete F.s[ui.slot]; delete F.at[ui.slot]; h.give(back); float = { amt: back, t0: tc }; save(); h.saveNow();
       h.log("💰", X(`${nm(id)} 되팔기 +${back}`, `Sold ${nm(id)} +${back}`));
       if (ui.slot === "F2") h.rebuild();
     }
@@ -4406,10 +3200,23 @@ function decorBig(h) {
     read, build, frame, restX, pose, earn, tap, noPlant, sig, set,
     gdex: () => { set(true); ui.gdex = true; renderTray(); h.layout(); },   // 🎰 뽑기 판의 [📖 도감]
     restSay: f => { const F = d.fl[keyOf(f)], sl = D.likeSlot(F, f.animal), id = sl && F.s[sl]; return !id ? "" : id === "rug" ? X("러그 위가 최고 ♥", "Best spot: the rug ♥") : X(`${nm(id)} 옆이 최고 ♥`, `Love this ${nm(id).toLowerCase()} ♥`); },
+    /* 🏢 사장님 도착 반응: free = 사장실이 한가함(질문·인사·다른 말풍선 없음) → 그때부터 4.5초 */
+    bossHQ: (tc, free) => { if (!hqR) return ""; const p = hqR;
+      if (p.t0 == null) { if (tc - p.tq > 60) { hqR = null; return ""; } if (!free || tc - p.tq < 1.4) return ""; p.t0 = tc; }
+      if (tc - p.t0 > 4.5 || !free) { hqR = null; return ""; }   // 말하는 중 사장실이 바빠지면(질문 직원 도착 등) 거기서 끝
+      const L = HQ_BOSS[p.id], n = nm(p.id); return L ? L[en() ? 1 : 0] : X(`${n}${josa(n, "이", "가")} 들어왔다! 👍`, `A new ${n.toLowerCase()}! 👍`); },
+    bossHQt: tc => hqR && hqR.t0 != null ? tc - hqR.t0 : 9,
+    /* 🏢 직원이 쓰러 가는 정수기·커피머신(#197 5c): 사장실·로비 바닥 칸 · x = 서 있을 자리(소품 옆) · face −1 = 왼쪽을 봄.
+       옆자리: 로비 바닥 1 = 오른쪽(왼쪽은 벽) · 로비 바닥 2 = 왼쪽(오른쪽은 자판기) · 사장실 바닥 2 = 오른쪽(질문 자리 앞) · 사장실 바닥 1 = 바닥 2가 차 있으면 왼쪽(화분 쪽) */
+    hqSpots: () => { const out = []; D.HQ.forEach(p => { const F = d.fl[p]; if (F) ["F1", "F2"].forEach(sl => { const id = F.s[sl]; if (id === "of_sofa" && p === ":lobby") return out.push({ p, sl, id, x: D.bigAt(sl, 0, p).x, face: 1, sofa: true }); if (id !== "of_water" && id !== "of_coffee") return; const L = p === ":lobby" ? sl === "F2" : sl === "F1" && !!F.s.F2; out.push({ p, sl, id, x: D.bigAt(sl, 0, p).x + (L ? -46 : 46), face: L ? 1 : -1 }); }); }); return out; },
+    /* 🏢 질문 마친 직원 한마디: 사장실 소품 중 하나(사옥 소품 먼저) · 3번에 1번 · 없으면 "" */
+    thankLine: () => { const F = d.fl[":boss"], ids = F ? D.SLOTS.map(sl => F.s[sl]).filter(id => id && D.ITEMS[id]) : []; if (!ids.length || Math.random() >= 1 / 3) return "";
+      const of = ids.filter(id => HQ_STAFF[id]), id = (of.length ? of : ids)[Math.floor(Math.random() * (of.length || ids.length))], n = nm(id);
+      return HQ_STAFF[id] ? HQ_STAFF[id][en() ? 1 : 0] : X(`${n} 예뻐요!`, `Love the ${n.toLowerCase()}!`); },
     on: () => ui.on, tray: renderTray, float: amt => { float = { amt, t0: h.clockT() }; },   // 🍩 간식·🍖 회식도 자금 옆 −숫자
-    trayH: () => ui.on ? tray.offsetHeight + 8 : 0,
-    size: w => sty(tray, "width", Math.max(240, w) + "px"),
-    key: e => { if (!ui.on || e.key !== "Escape") return false; if (ui.hold) { ui.hold = null; renderTray(); } else set(false); return true; },
+    trayH: () => ui.on && !dock() ? tray.offsetHeight + 8 : 0,   // 넓은 창: 오른쪽 패널 자리라 건물을 밀지 않음
+    size: w => sty(tray, "width", dock() ? "" : Math.max(240, w) + "px"),
+    key: e => { if (!ui.on || e.key !== "Escape" || (ga() && ga().on())) return false; /* 🎰 뽑기 판이 열려 있으면 그쪽만 닫힘 */ if (ui.hold) { ui.hold = null; renderTray(); } else set(false); return true; },
     hudBtn: b => { const seen = seenSet(), nw = ui.on ? null : seaKeys().find(x => !seen.has(x.k)), pk = nw && nw.pk;   // 🎃 열린 시즌 중 아직 판을 안 열어 본 게 있으면 작은 점
       html(b, "🎨 " + X("꾸미기", "Decorate") + (pk ? `<span class="dc-new" aria-hidden="true">${pk.e || "🎁"}</span>` : ""));
       const lab = pk ? X(`꾸미기 · ${pk.n[0]} 시즌 소품이 왔어요 (${D.untilOf(pk)}까지)`, `Decorate · ${pk.n[1]} items are here (until ${D.untilOf(pk)})`) : "";
@@ -4418,62 +3225,7 @@ function decorBig(h) {
   };
 }
 
-/* ---------- 🎨 미니 보기: 그 층 소품을 같은 칸 위치(작은 방)에 그림 · 택배 도착 자막(카메라가 그 층으로) · 물 주기 · 좋아하는 소품 옆에서 쉬기. 저장은 읽기만 ---------- */
-function decorMini(h) {
-  const { ctx, X } = h, D = DECOR, en = () => ctx.lang === "en";
-  let raw = null, d = D.load(""), lastT = null, first = true;
-  const evq = [], recent = [];   // 카메라가 담을 택배 · 그리는 중인 택배(상자 낙하)
-  function read(tc) {
-    const r = ctx.store.get("decor", "") || "";
-    if (r === raw) return false;
-    raw = r; d = D.load(r);
-    const L = d.last;
-    if (L && L.t !== lastT) { if (!first && Date.now() - L.t < 20000) { const e = Object.assign({}, L, { t0: tc }); evq.push(e); recent.push(e); if (evq.length > 3) evq.shift(); } lastT = L.t; }
-    first = false;
-    return true;
-  }
-  const keyOf = f => f && f.project || "";
-  const sig = () => Object.keys(d.fl).filter(p => d.fl[p].s.F2).sort().join(",");
-  const noPlant = f => !!(d.fl[keyOf(f)] && d.fl[keyOf(f)].s.F2);
-  function room(R) { const p = R.p; R.dc = { el: {}, fx: h.mk("div", "b", p, { left: "0", top: "0", zIndex: "40", pointerEvents: "none" }), fishX: 1 }; D.SLOTS.forEach(sl => { R.dc.el[sl] = h.mk("div", "b", p, { display: "none", pointerEvents: "none" }); }); }
-  /* 쉴 자리(좋아하는 소품 앞) */
-  function restX(f) { const F = d.fl[keyOf(f)], sl = D.likeSlot(F, f.animal); return sl ? ({ D1: 30, W1: 69, W2: 200 })[sl] || D.MINI[sl].x : null; }
-  function draw(R, f, T, tc, anim, ax, resting) {
-    const F = d.fl[keyOf(f)], s = F ? F.s : {}, now = Date.now() / 1000, dk = !!(h.win.matchMedia && h.win.matchMedia("(prefers-color-scheme: dark)").matches), still = !anim;
-    while (recent.length && tc - recent[0].t0 > 3) recent.shift();
-    D.SLOTS.forEach(sl => {
-      const e = R.dc.el[sl], id = s[sl], del = anim && id ? recent.find(x => x.p === keyOf(f) && x.slot === sl) : null, u = del ? tc - del.t0 : 9;
-      if (!id || !D.ITEMS[id] || u < 1.1) { h.sty(e, "display", "none"); return; }
-      const a = D.MINI[sl], tgt = ax < a.x ? .1 : .85;
-      if (id === "tank") R.dc.fishX = anim ? lerp(R.dc.fishX, tgt, .08) : tgt;
-      const it = D.place(id, sl, a, D.MSC[id] || 2, { t: T, anim, fishX: R.dc.fishX, fishDir: tgt < .5 ? -1 : 1, dark: dk, prov: f.pk, plant: id === "plant" ? (F.wat && now < F.wat + 1.1 && now > F.wat - 6 ? "wilt" : D.plantArt(F, sl, now)) : null });
-      h.sty(e, "display", "block"); h.sty(e, "left", it.x + "px"); h.sty(e, "top", it.y + "px"); h.sty(e, "width", it.w + "px"); h.sty(e, "height", it.ht + "px"); h.sty(e, "zIndex", String(D.KIND[sl] === "floor" ? 6 : it.z));   // 로비: 바닥 소품(러그도)은 책장 앞 · 직원(8) 뒤
-      const pop = u < 1.35 ? ease((u - 1.1) / .25) : 1; h.sty(e, "transform", pop < 1 ? `scale(${pop.toFixed(2)})` : ""); h.sty(e, "transformOrigin", "50% 100%");
-      h.html(e, it.h);
-    });
-    let fx = "";
-    if (anim) recent.forEach(x => { const u = tc - x.t0; if (x.p === keyOf(f) && u < 1.4) fx += D.boxHTML(D.MINI[x.slot], D.KIND[x.slot], 2, u); });
-    const psl = D.SLOTS.find(sl => s[sl] === "plant");
-    if (anim && psl && F.wat && now >= F.wat && now - F.wat < 1.6) fx += D.canHTML(D.MINI[psl], 2, now - F.wat);
-    if (resting) fx += D.hearts(T, ax + 9, 72, 1, 0, still);
-    else if (D.likeSlot(F, f.animal) && anim && f.kind !== "idle") { const L = recent.find(x => x.p === keyOf(f) && (D.LIKES[f.animal] || []).includes(x.id) && tc - x.t0 >= 1.1); if (L && tc - L.t0 < 3.4) fx += D.hearts(T, ax, 66 - MS_UP, 1, .2, false); }
-    h.html(R.dc.fx, fx);
-  }
-  /* 택배 자막 */
-  function sub(e, fl) {
-    const n = D.nameOf(e.id, en()), an = fl && fl.animal, nmA = an ? h.aName(an) : "";
-    if (e.back) return X(`📦 창고에서 돌아왔어요 · ${fl ? fl.floor + "F " : ""}${h.hide() ? "🤫" : cut(e.p, 14)}`, `📦 Back from storage · ${fl ? fl.floor + "F " : ""}${h.hide() ? "🤫" : cut(e.p, 14)}`);
-    if (an && (D.LIKES[an] || []).includes(e.id)) return X(`📦 택배 도착! ${n} · ${EMO[an]} ${nmA}${h.josa(nmA, "이", "가")} 좋아해요 ♥`, `📦 Delivery! ${n} · ${EMO[an]} ${nmA} loves it ♥`);
-    if (e.id === "tank" && an) return X(`📦 어항 도착 · 물고기가 ${nmA}${h.josa(nmA, "을", "를")} 따라 헤엄쳐요`, `📦 Fish tank · the fish follows ${nmA}`);
-    if (e.id === "poster" && fl) return X(`📦 포스터 도착 · ${fl.pname} 색 테마`, `📦 Poster · ${fl.pname} colors`);
-    if (e.id === "plant") return X("📦 화분 도착 · 날마다 자라요 🌱", "📦 Plant · grows every day 🌱");
-    const it = D.ITEMS[e.id]; if (it && it.hi && D.PACK[it.pack].win && D.onSale(e.id, Date.now() / 1000)) return X(`📦 ${n} 도착 · ${D.PACK[it.pack].e || ""} ${it.hi[0]}`, `📦 ${n} arrived · ${D.PACK[it.pack].e || ""} ${it.hi[1]}`);
-    return X(`📦 ${n} 도착 · ${fl ? fl.floor + "F " + nmA : ""}`, `📦 ${n} arrived · ${fl ? fl.floor + "F " + nmA : ""}`);
-  }
-  return { read, sig, noPlant, room, restX, draw, sub, keyOf, take: () => evq.shift() || null, peek: () => evq[0] || null };
-}
-
-/* ================= ☕ 깨알 디테일 (TINY: 큰 화면 tinyBig · 미니 보기는 빈 잔·겉옷·깃발·로봇 배터리·야간 경비·우산 꽂이만 저장을 읽어 그림(mountLobby tinyDesk·tinyBoss, #157). 본체에는 연결 줄만, #37) =================
+/* ================= ☕ 깨알 디테일 (TINY: 큰 화면 tinyBig(미니 보기도 같은 코드). 본체에는 연결 줄만, #37) =================
    - ⏱️ 출근 기준: session.started·tools는 턴(프롬프트)마다 다시 시작하므로, 세션(sid)을 처음 본 시각(t0)과 누적 도구 수를 따로 기억(아래 저장 s).
      새벽 4시가 지나면 t0는 그날 처음 본 시각으로 다시 · 도구 수가 줄면(새 턴) 지난 턴 값을 누적에 더함
    - ☕ 빈 커피잔: 책상 배치 층에서 일하는 중(work·agents·ask·stall)이면 출근(t0)부터 20분마다 책상에 빈 잔 하나(최대 4).
@@ -4578,7 +3330,7 @@ const TINY = (() => {
   const cups = (f, run) => !f || f.layout === "meet" || !["work", "agents", "ask", "stall"].includes(f.kind) ? 0 : Math.min(CUP_MAX, Math.floor(run / CUP_SEC));
   const night = (d = new Date()) => d.getHours() >= 22 || d.getHours() < 6;
   const PIG = 240, PIG_SIT = 35, PIG_X = 806;   // 🐦 주기·머무는 초 · 창 위 창틀 x(창 782~840 · 👆 창 누를 자리 y 38~88 바로 위)
-  const UMB_X = 422;
+  const UMB_X = 232;   // ☂️ 로비 회전문 오른쪽(#201)
   ART.mugB = { r: ["KKKKKKKK..", "KWWWWWWK..", "KWWWWWWKKK", "KWWWWWWK.K", "KWWWWWWK.K", "KWWWWWWKKK", "KWWWWWWK..", ".KWWWWK...", "..KKKK...."], p: { K, W: "#fffaf0" } };
   ART.cake = { r: [".KKKKKKKKKK.", "KWWWWWWWWWWK", "KPWPPWPPWPPK", "KPPPPPPPPPPK", "KCCCCCCCCCCK", "KPPPPPPPPPPK", "KKKKKKKKKKKK"], p: { K, W: "#fffaf0", P: "#ff9ab8", C: "#fff1a8" } };
   /* ☕ 사장님 머그 문구: [머그에 찍는 짧은 글자, ko, en] */
@@ -4615,7 +3367,8 @@ function tinyBig(h) {
     G = { fl: [], cat: null, tents: [], mug: null, cake: null, B: 0, umb: null, fix: null, pig: null, mop: null, sky: h.view ? h.view.querySelector(".bird") : null };   // sky: 하늘을 나는 비둘기 하나(내려앉는 동안 숨김)
     if (o.carEl) G.fix = mkEl("div", "b tn-fix", o.carEl, { display: "none" }, "🔧 " + X("점검 중", "Repair"));   // 🛗 카 문 스티커(카와 함께 움직임)
     o.FL.forEach((fl, i) => {
-      if (i === o.n) {   // 1층: 경비 고양이 · 손전등 빛 · 말풍선
+      if (fl.lobby) { G.umb = mkEl("div", "b tn-umb", fl.F, { left: T_.UMB_X + "px", top: (fl.B - 34) + "px" }); return; }   // ☂️ 🏛️ 로비 회전문 옆(#201, 누를 수 없음)
+      if (i === o.n) {   // 사장실(2층): 경비 고양이 · 손전등 빛 · 말풍선
         const c = G.cat = { F: fl.F, B: fl.B }; G.B = fl.B;
         c.beam = mkEl("div", "b tn-beam", fl.F, { display: "none" });
         c.el = mkEl("img", "b tn-cat", fl.F, { display: "none", pointerEvents: "none" }); c.el.alt = ""; c.el.draggable = false; c.el.title = X("야간 경비 고양이", "Night guard cat");
@@ -4624,7 +3377,6 @@ function tinyBig(h) {
         G.mugT = mkEl("div", "b tn-mugt", fl.F, { display: "none" });   // 전체 문구(2.5초)
         G.cake = mkEl("div", "b tn-cake", fl.F, { left: T_.CAKE_X + "px", top: (fl.B - 26 - 14) + "px", display: "none" }); G.cake.innerHTML = `<img alt="" src="${WB.pix(T_.ART.cake, 2).url}"><span></span><em></em>`;
         G.bossB = mkEl("div", "bub tn-bossb", fl.F, { display: "none" });
-        G.umb = mkEl("div", "b tn-umb", fl.F, { left: T_.UMB_X + "px", top: (fl.B - 34) + "px" });   // ☂️ (누를 수 없음 → title 없음)
         return;
       }
       const f = fl.f; if (!f) return;
@@ -4834,6 +3586,122 @@ function tinyBig(h) {
   return { read, build, frame, actor, pre };
 }
 
+/* ================= 🌱 공간의 생활감 (AMBI: 그림·일정 공용 · 큰 화면 lifeBig(미니 보기도 같은 코드). 본체에는 연결 줄만) =================
+   직원이 아니라 건물·소품이 사는 작은 일들. 모두 작고 가끔, 누를 수 없음(👆 자리를 가로채지 않게) · 저장 없음.
+   시각은 벽시계(ctx.now)로 정해서 큰 화면과 미니 보기가 같은 순간 같은 층에서 같은 것을 봄(층은 시간 칸 해시로 고름).
+   - 🕷️ 거미: 6분마다 한 층(밤 22~6시엔 3분 20초마다) 천장에서 실을 타고 스르륵(3초) → 대롱대롱 다리 꼼지락(9초) → 다시 올라감(3초).
+     자리: 직원 층·로비 x 306(왼쪽 창과 직원 이름표 사이 천장) · 사장실 x 245(층 이름표와 모니터 사이, 모니터 위까지만) — 큰 화면·미니 둘 다 보이는 곳
+   - 🐞 무당벌레: 5분마다 한 층(책상 층·사장실) 모니터 위 테두리를 아장아장 걸어가다(20초, 가운데서 잠깐 멈춤) 끝에서 날개를 펴고 포르르 날아감(2초)
+   - 🦋 나방: 밤(벽시계 22~6시 또는 하늘이 어두울 때)·불이 켜져 있으면 1분 30초 중 40초 동안 한 층 천장등 둘레를 빙글빙글(⚡ 정전이면 없음)
+   - 🌿 화분 살랑: 화분마다 31초에 한 번(층마다 시차) 1.2초 잎이 좌우로 살랑(잎 줄만 한 칸씩 — 화분은 그대로)
+   - 🐌 달팽이: 비·눈·안개 날엔 2분 30초 중 90초, 맑은 날엔 10분 중 90초 — 한 화분으로 바닥을 기어 와서 화분 옆면을 올라 테두리에 앉아 더듬이 꼼지락
+   - ✈️ 창밖 지나가는 것: 2분 30초마다 창 하나(어느 층이든) 안쪽 하늘로 — 낮: 비행기(구름 꼬리, 7초) · 열기구(14초, 비 오면 없음) · 밤: 가끔(1/4) 작은 UFO(쓩 사라짐)
+   - 🙈 눈치 모드·숨김·📋 일보 연출 동안은 모두 걷음 · 움직임 줄이기·회의 모드(정적)면 움직이는 것은 없고, 달팽이만 테두리에 가만히 앉아 있음
+   - 개발용 ?life=spider,bug,moth,leaf,snail,plane,balloon,ufo — 연 뒤 곧바로 모든 층에서 짧은 주기(12~20초)로 되풀이(밤·날씨 조건 무시) */
+const AMBI = (() => {
+  const K = "#3a2a4a";
+  const ART = {
+    spA: { r: ["..KKK..", ".KKKKK.", "KKWKWKK", "K.KKK.K", ".K...K."], p: { K, W: "#ffffff" } },
+    spB: { r: ["..KKK..", ".KKKKK.", "KKWKWKK", ".KKKKK.", "K.K.K.K"], p: { K, W: "#ffffff" } },
+    bugA: { r: ["..RRR..", ".RKRRK.", "RRRRKKK", "RKRRKWK", ".K.K.K."], p: { K: "#2e2040", R: "#e8404a", W: "#ffffff" } },
+    bugB: { r: ["..RRR..", ".RKRRK.", "RRRRKKK", "RKRRKWK", "K.K.K.."], p: { K: "#2e2040", R: "#e8404a", W: "#ffffff" } },
+    bugF: { r: ["W.W....", "WWWW...", ".RRRK..", "RKRRKKK", "RRKRKWK"], p: { K: "#2e2040", R: "#e8404a", W: "#e4f0ff" } },
+    mothA: { r: ["LL.LL", "LLKLL", ".LKL."], p: { K: "#4a3a30", L: "#c8b490" } },
+    mothB: { r: ["..K..", "LLKLL", "L.K.L"], p: { K: "#4a3a30", L: "#c8b490" } },
+    snA: { r: ["......K.K", ".SSS...KK", "SSBSS..Y.", "SBSBS.YY.", "YYYYYYYY."], p: { K: "#4a3560", S: "#d9844a", B: "#8a4a2a", Y: "#f0d8a0" } },
+    snB: { r: [".......K.", ".SSS..KK.", "SSBSS.YY.", "SBSBS.YY.", "YYYYYYYY."], p: { K: "#4a3560", S: "#d9844a", B: "#8a4a2a", Y: "#f0d8a0" } },
+    /* 화분 옆면 오르기: 돌린 그림 대신 세로 그림(머리·더듬이 위, 등껍질은 벽 반대쪽) */
+    snC: { r: ["..K.K", "...KK", "...YY", ".SSYY", "SSBYY", "SBSYY", "SSBYY", ".SSYY", "...Y."], p: { K: "#4a3560", S: "#d9844a", B: "#8a4a2a", Y: "#f0d8a0" } },
+    snD: { r: ["...K.", "..KKK", "...YY", ".SSYY", "SSBYY", "SBSYY", "SSBYY", ".SSYY", "...Y."], p: { K: "#4a3560", S: "#d9844a", B: "#8a4a2a", Y: "#f0d8a0" } },
+    plane: { r: ["G.........", "GG...GW...", "WWWWWWWWWB", ".....GW..."], p: { W: "#ffffff", G: "#b8c4d4", B: "#5a7ae0" } },
+    balloon: { r: [".RRR.", "RYRYR", "RYRYR", "RYRYR", ".RYR.", "..K..", ".BBB.", ".BBB."], p: { R: "#ff6b8a", Y: "#ffd23f", K: "#4a3560", B: "#a8703e" } },
+    ufo: { r: ["..GGG..", ".GCCCG.", "SSSSSSS", ".Y.Y.Y."], p: { G: "#bfefff", C: "#7dff9c", S: "#b8c4d4", Y: "#ffd23f" } },
+  };
+  /* 🌿 잎 줄(화분 그림 위 7줄)만 한 칸 옆으로 — PK.ART.plant와 같은 그림 */
+  const LV = new Map(), leaves = (base, d) => { const k = d > 0 ? 1 : -1; if (!LV.has(k)) LV.set(k, { r: base.r.map((s, j) => j < 5 ? (k > 0 ? "." + s.slice(0, -1) : s.slice(1) + ".") : s), p: base.p }); return LV.get(k); };
+  const dev = (() => { try { return new Set((new URLSearchParams(location.search).get("life") || "").split(",").filter(Boolean)); } catch { return new Set(); } })();
+  /* 시간 칸 일정: per초마다 dur초 · 칸 해시(키·칸 번호) — 개발용이면 per·dur 짧게, 연 시각(tc) 기준 */
+  const slot = (key, t, per, off) => { const u = t + (off || 0), n = Math.floor(u / per); return { n, u: u - n * per, h: fnv(key + n) }; };
+  return { ART, leaves, dev, slot };
+})();
+
+/* ---------- 🌱 큰 화면(미니 보기도): h = 스튜디오 본체 연결 ---------- */
+function lifeBig(h) {
+  const { ctx, mkEl, sty } = h, L_ = AMBI, dev = L_.dev;
+  let G = null;
+  const px = (art, sc) => art["_p" + sc] || (art["_p" + sc] = WB.pix(art, sc));   // 그림마다 한 번만(매 프레임 문자열 키를 만들지 않게)
+  const im = (p, z) => { const e = mkEl("img", "b", p, { display: "none", zIndex: String(z), pointerEvents: "none" }); e.alt = ""; e.draggable = false; return e; };
+  const put = (e, art, sc, x, y, extra) => { const s = px(art, sc); if (e._u !== s.url) { e._u = s.url; e.src = s.url; sty(e, "width", s.w + "px"); sty(e, "height", s.h + "px"); }
+    sty(e, "display", "block"); sty(e, "left", Math.round(x) + "px"); sty(e, "top", Math.round(y) + "px"); sty(e, "transform", extra || ""); return s; };
+  const off = e => sty(e, "display", "none");
+  function build(o) {
+    G = { fl: [], wins: [], plants: [] };
+    o.FL.forEach((fl, i) => {
+      const boss = i === o.n, lob = !!fl.lobby, F = fl.F, B = fl.B, has = boss || lob || !!fl.f, meet = !!(fl.f && fl.f.layout === "meet");
+      if (!has) { G.fl.push(null); return; }
+      const r = { i, F, B, boss, lob, meet };
+      r.spx = boss ? 245 : lob ? 430 : 500; r.drop = boss ? 16 : 20;   /* 직원 층은 모니터 위 — 미니 보기 층 이름표·큰 화면 상태 칩과 겹치지 않게 */ r.thr = mkEl("div", "b", F, { left: r.spx + "px", top: "0", width: "2px", height: "0", background: "rgba(90,80,110,.55)", zIndex: "12", display: "none", pointerEvents: "none" }); r.sp = im(F, 12);
+      r.lx = boss ? 150 : lob ? 470 : meet ? 485 : 470; r.moth = im(F, 24);   // 🦋 전구 불빛(라이트맵 18) 위
+      if (boss && fl.mon) r.mon = [200, B - 98, 76];
+      else if (fl.desk && !meet) r.mon = [444, B - 92, 68];
+      if (r.mon) r.bug = im(F, 13);
+      G.fl.push(r);
+    });
+    (o.wins || []).forEach(w => { const c = mkEl("div", "b", w.f, { left: (w.x + 3) + "px", top: (w.y + 3) + "px", width: (w.w - 6) + "px", height: (w.h - 6) + "px", overflow: "hidden", zIndex: "2", display: "none", pointerEvents: "none" });
+      G.wins.push({ c, w: w.w - 6, h: w.h - 6, el: im(c, 1), tr: mkEl("div", "b", c, { height: "2px", background: "rgba(255,255,255,.85)", display: "none" }) }); });
+    (o.plants || []).forEach((p, i) => { if (!p || !p.el) return; const base = p.el.querySelector("img"); if (!base) return;
+      G.plants.push({ i, p, base, src: base.src, sc: p.fs, sn: im(p.el.parentNode, 10) /* 책상(9) 앞 — 사장실에서 기어 오는 길이 가리지 않게 */ }); });
+  }
+  function frame(T, tc, anim) {
+    if (!G) return;
+    const hid = h.hidden() || (h.dr && h.dr()), still = !anim, D = dev.size > 0, now = D ? tc : ctx.now();
+    const night = D || (h.night() > .5 || TINY.night(new Date(ctx.now() * 1000))), out = h.out();
+    const pick = (list, hh) => list.length ? list[hh % list.length] : null;
+    const fls = G.fl.filter(Boolean);
+    /* 🕷️ 거미 */
+    { const per = D ? 18 : night ? 200 : 360, s = L_.slot("sp", now, per, D ? 16 : 0), on = !hid && !still && s.u < 15 && (!D || dev.has("spider")), who = D ? null : pick(fls, s.h);
+      fls.forEach(r => { const me = on && (D || r === who);
+        if (!me) { off(r.sp); off(r.thr); return; }
+        const u = s.u, drop = r.drop, y = u < 3 ? drop * (u / 3) : u < 12 ? drop + Math.sin((u - 3) * 2.2) * 2 : drop * (1 - (u - 12) / 3), sw = u >= 3 && u < 12 ? Math.sin((u - 3) * 1.3) * 3 : 0;
+        const art = u >= 3 && u < 12 && Math.floor(u * 4) % 2 ? L_.ART.spB : L_.ART.spA, sz = px(art, 3);
+        put(r.sp, art, 3, r.spx - sz.w / 2 + 1 + sw, Math.max(0, y) - 2, ""); sty(r.thr, "display", "block"); sty(r.thr, "height", Math.max(0, Math.round(y)) + "px"); sty(r.thr, "transform", sw ? `skewX(${(-sw * 2).toFixed(1)}deg)` : ""); sty(r.thr, "transformOrigin", "0 0"); }); }
+    /* 🐞 무당벌레(모니터 위 테두리) */
+    { const per = D ? 16 : 300, s = L_.slot("bug", now, per, D ? 15 : 120), on = !hid && !still && s.u < 14 && (!D || dev.has("bug")), mons = fls.filter(r => r.mon), who = D ? null : pick(mons, s.h);
+      mons.forEach(r => { const me = on && (D || r === who); if (!me) { off(r.bug); return; }
+        const [mx, my, mw] = r.mon, x0 = mx + (r.boss ? 4 : 12), x1 = mx + mw - 24, u = s.u;
+        if (u < 12) { const a = u < 5 ? u / 5 * .5 : u < 7 ? .5 : .5 + (u - 7) / 5 * .5, walk = !(u >= 5 && u < 7), art = walk && Math.floor(u * 5) % 2 ? L_.ART.bugB : L_.ART.bugA;
+          put(r.bug, art, 3, x0 + (x1 - x0) * a, my - 15, ""); }
+        else { const a = (u - 12) / 2; put(r.bug, L_.ART.bugF, 3, x1 + a * 26, my - 15 - a * 34 - Math.sin(a * 9) * 2, ""); } }); }
+    /* 🦋 나방(밤 · 불 켜짐) */
+    { const s = L_.slot("moth", now, D ? 12 : 90, 0), on = !hid && !still && !out && night && (D ? dev.has("moth") : s.u < 40), mf = fls.filter(r => !r.boss), who = D ? null : pick(mf, L_.slot("mf", now, 90, 0).h);
+      fls.forEach(r => { if (r.boss) { off(r.moth); return; }   /* 사장실은 전등이 층 이름표 곁이라 나방 없음 */ const me = on && (D || r === who); if (!me) { off(r.moth); return; }
+        const a = tc * 2.4 + r.i, art = Math.floor(tc * 10) % 2 ? L_.ART.mothB : L_.ART.mothA;
+        put(r.moth, art, 2, r.lx - 5 + Math.cos(a) * 20, 22 + Math.sin(a) * 7 + Math.sin(tc * 7) * 1.5, ""); }); }
+    /* 🌿 화분 살랑 · 🐌 달팽이 */
+    { const wet = !!h.wet(), sper = D ? 20 : wet ? 150 : 600, s = L_.slot("sn", now, sper, D ? 18 : 40), sdur = D ? 18 : 90, son = !hid && s.u < sdur && (!D || dev.has("snail")), who = D ? null : pick(G.plants, s.h);
+      G.plants.forEach(q => {
+        const pe = q.p.el; if (!pe.isConnected || pe.style.display === "none") { off(q.sn); return; }
+        const ls = L_.slot("lf" + q.i, now, D ? 4 : 31, q.i * 7), lu = ls.u, sway = !hid && !still && lu < 1.2 && (!D || dev.has("leaf")), d = sway ? (Math.floor(lu / .2) % 4 === 0 ? 1 : Math.floor(lu / .2) % 4 === 2 ? -1 : 0) : 0;
+        const src = d ? px(L_.leaves(PK.ART.plant, d), q.sc).url : q.src; if (q.base._sw !== src) { q.base._sw = src; q.base.src = src; }
+        const me = son && (D || q === who); if (!me) { off(q.sn); return; }
+        const sc = q.sc, pX = q.p.x, py = q.p.y, rimY = py + 7 * sc, leftX = pX + 2 * sc, u = still ? 90 : D ? s.u * 5 : s.u, fr = Math.floor(u * 1.5) % 2 ? L_.ART.snB : L_.ART.snA, sz = px(fr, 3);
+        const floorY = py + 12 * sc;   // 화분 바닥(= 층 바닥)
+        if (u < 30) put(q.sn, fr, 3, leftX - sz.w - 16 + 16 * (u / 30), floorY - sz.h, "");
+        else if (u < 55) { const a = (u - 30) / 25, cf = Math.floor(u * 1.5) % 2 ? L_.ART.snD : L_.ART.snC, cz = px(cf, 3); put(q.sn, cf, 3, leftX - cz.w, floorY - cz.h - a * (floorY - rimY), ""); }
+        else put(q.sn, still ? L_.ART.snA : (Math.floor(u * 1.2) % 3 === 0 ? L_.ART.snB : L_.ART.snA), 3, leftX, rimY - sz.h + 1, ""); }); }
+    /* ✈️ 창밖 지나가는 것 */
+    { const per = D ? 14 : 150, s = L_.slot("sky", now, per, D ? 13 : 70), dayOk = D || (!night && h.night() < .3), k = s.h % 8;
+      let kind = D ? (dev.has("ufo") ? "ufo" : dev.has("balloon") ? "balloon" : dev.has("plane") ? "plane" : "") : night && !dayOk ? (k === 0 || k === 5 ? "ufo" : "") : dayOk ? (k < 5 ? "plane" : h.wet() ? "" : "balloon") : "";
+      const dur = kind === "balloon" ? 14 : kind === "ufo" ? 6 : 7, on = !hid && !still && !!kind && s.u < dur, wi = D ? -1 : (s.h >>> 5) % Math.max(1, G.wins.length);
+      G.wins.forEach((W, j) => { const me = on && (D || j === wi); if (!me) { off(W.c); return; }
+        sty(W.c, "display", "block"); const a = s.u / dur;
+        if (kind === "plane") { const sz = px(L_.ART.plane, 2), x = -sz.w + a * (W.w + sz.w * 2), y = Math.round(W.h * .3); put(W.el, L_.ART.plane, 2, x, y, ""); sty(W.tr, "display", "block"); sty(W.tr, "left", Math.round(Math.max(0, x - 40)) + "px"); sty(W.tr, "width", Math.round(Math.max(0, Math.min(40, x))) + "px"); sty(W.tr, "top", (y + 4) + "px"); }
+        else if (kind === "balloon") { off(W.tr); const sz = px(L_.ART.balloon, 2); put(W.el, L_.ART.balloon, 2, W.w * .15 + a * W.w * .5 + Math.sin(a * 9) * 2, W.h - a * (W.h + sz.h + 4), ""); }
+        else { off(W.tr); const sz = px(L_.ART.ufo, 2), hov = a < .7, x = hov ? W.w * .3 + Math.sin(a * 14) * 4 : W.w * .3 + (a - .7) / .3 * W.w, y = hov ? W.h * .25 + Math.sin(a * 20) * 2 : W.h * .25 - (a - .7) / .3 * W.h * .5; put(W.el, L_.ART.ufo, 2, x - sz.w / 2, y, ""); } }); }
+  }
+  return { build, frame };
+}
+
 /* ================= 🐾 새 직원 버릇(#85, 큰 화면 · 부엉이 밤눈만 미니 보기도) =================
    placeActor·tinyBig 몸짓 다음(간식·👆 반응보다 먼저)에 덮어씀. 📋 일보 연출·🍖 회식·🙈 눈치 모드 동안은 쉼(딱지도 걷음).
    움직임 줄이기·회의 모드(anim false)면 움직이는 것(흔들기·오물오물·꾸벅·굴러가기)은 없고 상태 그림만(부엉이 큰 눈·고슴도치 쭈뼛·판다 대나무).
@@ -4871,7 +3739,7 @@ function habitBig(h) {
     } else if (an === "panda") {
       if (seated && !busy && (f.kind === "idle" || f.kind === "done") && !(a.restX != null && a.x === a.restX)) {
         const u = (tc + fnv(f.sid) % 5) % 2.8, chew = anim && u < 1.6, o = pose();
-        h.setP(a, Object.assign(o, { eyes: anim && u > 2.2 && u < 2.36 ? "c" : "o", mouth: chew && Math.floor(tc / .2) % 2 ? "o" : "", arms: "" }));
+        h.setP(a, Object.assign(o, { eyes: o.eyes === "h" ? "h" : anim && u > 2.2 && u < 2.36 ? "c" : "o", mouth: chew && Math.floor(tc / .2) % 2 ? "o" : "", arms: "" }));
         fl.zs.forEach(z => sty(z, "display", "none")); sty(fl.sweat, "display", "none");   // 꾸벅 z · ☕ 대신 대나무
         bam = true;
         const p = WB.pix(BAMBOO, 3); if (E.bam._u !== p.url) { E.bam._u = p.url; E.bam.src = p.url; E.bam.alt = ""; E.bam.draggable = false; sty(E.bam, "width", p.w + "px"); sty(E.bam, "height", p.h + "px"); }
@@ -4900,10 +3768,169 @@ function habitBig(h) {
   return { pre, actor, off };
 }
 
+/* ================= 🤝 직원끼리 (PALS: 둘 이상이 엮이는 짧은 순간 · 큰 화면 palsBig(미니 보기도 같은 코드). 본체에는 연결 줄만) =================
+   tinyBig·napBig·habitBig 몸짓 다음(간식·뽑기·👆 반응보다 먼저)에 덮어씀. 저장 없음 · 이미 있는 모델 값(층 순서·직원 자리·완료 축하 시각)만 읽음.
+   모두 "책상 배치 층에서 자기 의자에 앉아 있는" 직원끼리만 — 질문 대기(ask)·멈춤 의심·회의 배치·걷기·엘리베이터·커피 심부름·😴 조는 자세는 끼지 않음(질문 표시·발 동동은 그대로).
+   층 사이는 천장(= 위층 바닥)으로 이어짐: 위층 직원 쪽에서 무언가 아래층 천장을 뚫고 내려옴(.fl overflow 안에서 위에서부터 자라남).
+   - 🙌 층 너머 하이파이브: 일을 마친 직원(완료 축하 만세 4.5초가 끝난 뒤) ↔ 바로 아래(없으면 위) 층 직원. 위층 직원의 손이 아래층 천장에서 쑥(.6초)
+     → 아래층 직원이 두 손 들고 콩 뛰어 "짝!" ✨ → 손 흔들고 쏙(3.2초). 위층 직원은 그동안 바닥 쪽으로 몸을 숙이고 "짝!" 순간 눈웃음. 같은 둘은 40초에 한 번
+   - 🍪 간식 나눔: 6분마다(벽시계) 일하는(일함·에이전트) 직원 바로 아래층에 쉬는(쉼·완료) 직원이 있으면(층은 일함 → 완료 → 쉼 순이라 경계에서 자주 만남)
+     아래층 직원이 쿠키를 번쩍 들어 올림 → 위층 직원 손이 천장에서 내려와 집어 감 → 위층에서 "고마워!" 오물오물 · 아래층은 눈웃음(4.4초). 같은 둘은 10분에 한 번
+   - 🥱 하품 전염: 4분 30초마다(벽시계) 앉아 있는 직원 하나가 하품 → .9초 뒤 다른 층 직원이 "나도… 하암" → 또 한 명(최대 셋).
+     같은 동물이 있으면 그 직원이 먼저 따라 함, 없으면 가까운 층. 앉아 있는 직원이 둘 이상일 때만(혼자 하품은 월요일 하품이 맡음)
+   - 시작 1.6초 전에 짝을 정하고 그 둘의 코드 조각(frags)을 멈춤(날던 조각이 사라진 뒤 시작 — 내려온 손·쿠키를 안 가리게). 그 사이 자리를 뜨면 취소
+   - 🙈 눈치 모드·📋 일보 연출·🍖 회식·움직임 줄이기·회의 모드(anim false)면 모두 쉼(소품도 걷음)
+   - 개발용 ?tiny=hi5(18초마다 이웃한 두 층 하이파이브) · snack(16초마다 간식 — 짝 조건은 그대로) · yawn(15초마다 하품 전염) */
+const PALS = {
+  /* 위층 직원 팔(아래층 천장을 뚫고 내려옴) — C = 그 동물 손 색. 위는 길게(내려온 만큼만 보임) · 아래는 손바닥(분홍 젤리) */
+  arm: { r: Array(12).fill("..KCCCCK..").concat([".KWWWWWWK.", ".KWWWWWWK.", "KCCCCCCCCK", "KCCCPPCCCK", "KCCPPPPCCK", "KCCCPPCCCK", "KCCCCCCCCK", "KCCKCCKCCK", ".KK.KK.KK."]), p: { K: "#2e2040", P: "#ff9ab0", W: "#fff3e0" } },   // 소매 끝(흰 줄) + 손바닥 젤리 한 점 + 손가락 셋 — 분홍 덩어리로 안 보이게
+  cookie: { r: ["..KKKK..", ".KCCDCK.", "KCDCCCCK", "KCCCCDCK", "KDCCCCCK", ".KCDCCK.", "..KKKK.."], p: { K: "#5a3a2a", C: "#e8b06a", D: "#6a3a22" } },
+  HI: 3.2, HI_GAP: 40, SN: 4.4, SN_PER: 360, SN_GAP: 600, YAWN: 270, YAWN_LEN: 2.4, YAWN_STEP: .9, LEAD: 1.6,
+};
+function palsBig(h) {
+  const { mkEl, sty, txt, X, put } = h, dev = TINY.dev;
+  let on = false, ev = [], yw = [], ywC = -1, snC = -1, devHi = -1;
+  const pend = [], seenL = new Map(), pairT = new Map();   // pend: 축하가 끝나길 기다리는 완료 { sid, at } · seenL: sid → 본 완료 축하 시각 · pairT: "종류:쌍" → 마지막 순간
+  const pk = (k, p, q) => k + ":" + (p < q ? p + "|" + q : q + "|" + p);
+  const lab = a => a.pl || (a.pl = { lab: mkEl("div", "tn-yawn", a.el, { display: "none", fontSize: "15px", fontStyle: "normal" }) });   // 고마워!·냠냠·하암 — 기본 12px보다 크게
+  /* 책상 배치 층에서 자기 의자에 앉아 있음 · L: 완료 축하 만세 중이어도 됨(곧 끝나는 하이파이브 예약) */
+  const seated = (f, a, F, L) => !!(f && a && F && f.layout !== "meet" && ["work", "agents", "idle", "done"].includes(f.kind) && a.loc === "home" && a.goal === "home" && !a.moving && !a.lift && !a.hq && !a.nx
+    && a.x === DESK_X && a.par === F && !(a.nap && a.nap.set) && (L || !(a.launchUntil > h.clockT())));
+  const WORK = ["work", "agents"], REST = ["idle", "done"];
+  function pre(tc, anim) {
+    on = !!anim && !h.hidden() && !h.busy();
+    if (pairT.size > 64) for (const [k, v] of pairT) if (v < tc - PALS.SN_GAP) pairT.delete(k);   // 오래된 짝 기록 정리
+    if (seenL.size > 64) { const live = new Set((h.floors() || []).map(f => f.sid)); for (const k of seenL.keys()) if (!live.has(k)) seenL.delete(k); }
+    const fs = h.floors() || [], A = h.actors, FL = h.FL();
+    fs.forEach(f => { const a = A.get(f.sid); if (!a) return; const ls = a.launchStart || 0, p = seenL.get(f.sid); seenL.set(f.sid, ls); if (p != null && ls > p && on) pend.push({ sid: f.sid, at: ls + 4.6 }); });   // 새 완료 축하 → 끝난 뒤 하이파이브
+    if (!on) { ev = []; yw = []; pend.length = 0; return; }
+    const idx = new Map(fs.map((f, i) => [f.sid, i])), ok = (i, L) => { const f = fs[i], fl = FL[i]; return !!f && seated(f, A.get(f.sid), fl && fl.F, L); };
+    const busy = sid => ev.some(e => e.up === sid || e.lo === sid) || yw.some(e => e.sid === sid);
+    const dur = k => k === "hi" ? PALS.HI : PALS.SN;
+    /* 짝 짓기: i·j는 이웃한 층(위 = 작은 번호). 코드 조각은 끝날 때까지 쉼 */
+    const start = (k, i, j, t0, gap) => { const u = Math.min(i, j), l = Math.max(i, j), key = pk(k, fs[u].sid, fs[l].sid); if ((pairT.get(key) || -1e9) > tc - gap) return false;
+      pairT.set(key, tc); ev.push({ k, up: fs[u].sid, lo: fs[l].sid, iu: u, il: l, t0 });
+      [u, l].forEach(x => { const a = A.get(fs[x].sid); if (a) a.fragAt = Math.max(a.fragAt || 0, t0 + dur(k)); }); return true; };
+    ev = ev.filter(e => tc - e.t0 < dur(e.k) && idx.get(e.up) === e.iu && idx.get(e.lo) === e.il && ok(e.iu, 1) && ok(e.il, 1));   // 층 순서가 바뀌거나 한쪽이라도 자리를 뜨면 그만
+    /* 🙌 완료 → 하이파이브 */
+    for (let k = pend.length - 1; k >= 0; k--) {
+      const P = pend[k]; if (tc < P.at - PALS.LEAD) continue; pend.splice(k, 1);
+      const i = idx.get(P.sid); if (i == null || !ok(i, 1) || fs[i].kind !== "done" || busy(P.sid)) continue;
+      for (const j of [i + 1, i - 1]) if (j >= 0 && j < fs.length && ok(j) && !busy(fs[j].sid) && start("hi", i, j, P.at, PALS.HI_GAP)) break;
+    }
+    if (dev.has("hi5") && tc >= 2) { const c = Math.floor((tc - 2) / 18); if (c !== devHi) { devHi = c; for (let i = 0; i + 1 < fs.length; i++) if (ok(i) && ok(i + 1) && !busy(fs[i].sid) && !busy(fs[i + 1].sid) && start("hi", i, i + 1, tc + PALS.LEAD, 0)) break; } }
+    /* 🍪 쉬는 아래층 → 일하는 위층 간식 */
+    const ds = dev.has("snack"), sc = ds ? (tc >= 2 ? Math.floor((tc - 2) / 16) : -2) : Math.floor(h.ctx.now() / PALS.SN_PER);
+    if (sc !== snC && sc !== -2) {
+      const first = snC < 0 && !ds; snC = sc;
+      const cand = []; for (let i = 0; i + 1 < fs.length; i++) if (WORK.includes(fs[i].kind) && REST.includes(fs[i + 1].kind) && ok(i) && ok(i + 1) && !busy(fs[i].sid) && !busy(fs[i + 1].sid)) cand.push(i);
+      if (!first && cand.length) { const i = cand[fnv("snack" + sc) % cand.length]; start("sn", i, i + 1, tc + PALS.LEAD, ds ? 0 : PALS.SN_GAP); }
+    }
+    /* 🥱 하품 전염: 주기마다 한 번 줄을 짬(벽시계 — 창마다 같은 때) · 페이지를 연 첫 주기는 건너뜀 */
+    const dy = dev.has("yawn"), cyc = dy ? (tc >= 2 ? Math.floor((tc - 2) / 15) : -2) : Math.floor(h.ctx.now() / PALS.YAWN);
+    yw = yw.filter(e => tc - e.t0 < PALS.YAWN_LEN);
+    if (cyc !== ywC && cyc !== -2) {
+      const first = ywC < 0 && !dy; ywC = cyc;
+      const el = fs.map((f, i) => i).filter(i => ok(i) && !busy(fs[i].sid));
+      if (!first && el.length >= 2) {
+        const s0 = el[fnv("yawn" + cyc) % el.length], chain = [s0], an = i => fs[i].animal;
+        while (chain.length < 3) {
+          const rest = el.filter(i => !chain.includes(i)); if (!rest.length) break;
+          const last = chain[chain.length - 1], same = rest.filter(i => an(i) === an(s0)), pool = same.length ? same : rest;
+          pool.sort((p, q) => Math.abs(p - last) - Math.abs(q - last) || p - q);
+          if (chain.length === 2 && !same.length && fnv("y2" + cyc) % 2) break;   // 셋째는 같은 동물이 아니면 반만
+          chain.push(pool[0]);
+        }
+        yw = chain.map((i, k) => ({ sid: fs[i].sid, t0: tc + .4 + k * PALS.YAWN_STEP, k }));
+      }
+    }
+  }
+  /* 자세를 바꾸고(setP) 발끝·가운데는 그대로 둔 채 dy만 더해 다시 놓음(자세에 따라 그림 크기가 달라도 제자리) */
+  function repose(a, o, dy) {
+    const L = parseFloat(a.el.style.left) || 0, Tp = parseFloat(a.el.style.top) || 0, cx = L + a.w / 2, feet = Tp + a.h, flip = a.img.style.transform.includes("scaleX(-1)");
+    h.setP(a, o); put(a, a.par, cx, feet, { dy, flip });
+  }
+  /* 아래층 천장에서 내려오는 것(팔 · 실 + 쿠키) — 층마다 한 벌, 처음 쓸 때 만듦 */
+  function gear(fl) {
+    if (fl.pl) return fl.pl;
+    const g = fl.pl = { arm: mkEl("div", "b", fl.F, { display: "none", top: "0px", overflow: "hidden", zIndex: 9, pointerEvents: "none" }) };
+    g.armI = mkEl("img", "", g.arm, { position: "absolute", left: "0px", bottom: "0px" }); g.armI.alt = ""; g.armI.draggable = false;
+    g.str = mkEl("div", "b", fl.F, { display: "none", top: "0px", width: "2px", background: "#5a4a6a", zIndex: 9, pointerEvents: "none" });
+    g.ck = mkEl("img", "b", fl.F, { display: "none", zIndex: 10, pointerEvents: "none" }); g.ck.alt = ""; g.ck.draggable = false;
+    const c = WB.pix(PALS.cookie, 3); g.ck.src = c.url; sty(g.ck, "width", c.w + "px"); sty(g.ck, "height", c.h + "px"); g.cw = c.w; g.chh = c.h;
+    g.say = mkEl("div", "tn-yawn", fl.F, { display: "none", fontStyle: "normal", fontSize: "22px", color: "#e8506a", zIndex: 31 });
+    return g;
+  }
+  function off(a, fl) {
+    if (a && a.pl) sty(a.pl.lab, "display", "none");
+    if (fl && fl.pl) { const g = fl.pl; [g.arm, g.str, g.ck, g.say].forEach(e => sty(e, "display", "none")); }
+  }
+  function actor(i, fl, f, a, T, tc, anim) {
+    off(a, fl);
+    if (!on || !a.par) return;
+    const E = lab(a), D = fl.desk, noHands = () => { if (D) { D.hands.forEach(x => sty(x, "display", "none")); if (D.tent) sty(D.tent, "display", "none"); } };
+    const H = ev.find(e => e.up === f.sid || e.lo === f.sid);
+    const quiet = () => { if (a.tnx) sty(a.tnx.yw, "display", "none"); if (a.hb) { sty(a.hb.bam, "display", "none"); sty(a.hb.lab, "display", "none"); } };   // 앞선 몸짓 딱지·대나무와 겹치지 않게
+    if (H && tc >= H.t0 && seated(f, a, fl.F)) { quiet();
+      const u = tc - H.t0, o = JSON.parse(a.pose), up = H.up === f.sid;
+      if (H.k === "hi") {   /* 🙌 */
+        const hit = u >= 1.05 && u < 1.9;
+        if (up) {   // 위층: 바닥 쪽으로 몸을 숙임 · 짝! 순간 눈웃음
+          const lean = u < .5 ? ease(u / .5) : u < 2.6 ? 1 : 1 - ease((u - 2.6) / .5);
+          repose(a, Object.assign(o, { seated: 1, arms: "", mouth: "o", eyes: hit ? "c" : "o" }), Math.round(lean * 3)); noHands(); return;
+        }
+        const top0 = parseFloat(a.el.style.top) || 0, rise = u >= .5 && u < 1.6, wave = u >= 1.6 && u < 2.6, jump = u >= .85 && u < 1.35 ? Math.sin((u - .85) / .5 * Math.PI) : 0;
+        repose(a, Object.assign(o, { seated: 1, arms: rise ? "u" : wave ? (Math.floor(u * 6) % 2 ? "r" : "") : "", mouth: rise || wave ? "o" : "", eyes: hit ? "c" : "o" }), -Math.round(jump * 12)); noHands();
+        sty(a.tag, "display", "none");   // 머리 이름표는 잠깐 걷음(내려온 손이 가려지지 않게)
+        const g = gear(fl), ua = h.actors.get(H.up), s = WB.pix(PALS.arm, 4, ua && ua.ch.hands ? ua.ch.hands.c : "#e9a352");
+        if (g.armI._u !== s.url) { g.armI._u = s.url; g.armI.src = s.url; sty(g.armI, "width", s.w + "px"); sty(g.armI, "height", s.h + "px"); }
+        const reach = Math.max(10, Math.min(s.h, Math.round(top0 - 4))), d = u < .6 ? ease(u / .6) : u < 2.6 ? 1 : 1 - ease((u - 2.6) / .55), wv = wave ? Math.round(Math.sin(u * 14) * 3) : 0;
+        const cx = Math.round(parseFloat(a.el.style.left) + a.w / 2 + wv);
+        sty(g.arm, "display", d > .02 ? "block" : "none"); sty(g.arm, "left", (cx - s.w / 2) + "px"); sty(g.arm, "width", s.w + "px"); sty(g.arm, "height", Math.round(d * reach) + "px");
+        if (hit) { const tw = Math.floor(u * 8) % 2; sty(g.say, "display", "block"); txt(g.say, (tw ? "✨" : "") + X("짝!", "Slap!") + (tw ? "" : "✨")); sty(g.say, "left", (cx + 14) + "px"); sty(g.say, "top", Math.max(2, Math.round(reach - 18 - (u - 1.05) * 10)) + "px"); }
+        return;
+      }
+      /* 🍪 아래층(쉼)이 쿠키를 들어 올림(0~.5) → 위층(일함) 손이 천장에서 내려옴(.4~1.1) → 집음(1.1) → 손이 쿠키와 함께 올라감(1.3~1.9) → 위층 "고마워!" · 오물오물(~4.4) */
+      const g = up ? null : gear(fl), hand = u >= 1.1 && u < 1.9;
+      if (up) {   // 위층: 바닥 쪽으로 손을 뻗느라 숙임(타자는 멈춤) → 받아서 오물오물
+        const lean = u < .4 ? ease(u / .4) : u < 1.9 ? 1 : u < 2.3 ? 1 - ease((u - 1.9) / .4) : 0, chew = u >= 2.1 && u < PALS.SN - .2, nom = chew && Math.floor(u * 5) % 2;
+        repose(a, Object.assign(o, { seated: 1, arms: chew && u < 2.6 ? "r" : "", mouth: u < 1.9 ? "" : nom || u < 2.6 ? "o" : "", eyes: chew && nom ? "c" : "o" }), Math.round(lean * 3) - (nom ? 1 : 0)); noHands();
+        if (u >= 1.9 && u < 3.6) { sty(E.lab, "display", "block"); txt(E.lab, u < 2.8 ? X("고마워!", "Thanks!") : X("냠냠", "nom nom")); sty(E.lab, "left", "-22px"); sty(E.lab, "color", "#e8506a"); }
+        return;
+      }
+      const top0 = parseFloat(a.el.style.top) || 0, cx = parseFloat(a.el.style.left) + a.w / 2, lift = u < .5 ? ease(u / .5) : 1;
+      repose(a, Object.assign(o, { seated: 1, arms: u < 1.3 ? "r" : "", mouth: u >= 1.1 && u < 2.6 ? "o" : "", eyes: u >= 1.2 && u < 2.6 ? "c" : "o" }), u < 1.3 ? -Math.round(lift * 3) : 0); noHands();
+      sty(a.tag, "display", "none"); sty(fl.sweat, "display", "none");   // 머리 이름표·☕ 커피잔 표시는 잠깐 걷음(내려온 손·쿠키가 가려지지 않게)
+      const hx = Math.round(cx + a.w * .27), hy = Math.round(top0 + a.h * .22 - lift * 10);   // 쿠키 자리: 들어 올린 손(머리 오른쪽 위)
+      const ua = h.actors.get(H.up), s = WB.pix(PALS.arm, 4, ua && ua.ch.hands ? ua.ch.hands.c : "#e9a352");
+      if (g.armI._u !== s.url) { g.armI._u = s.url; g.armI.src = s.url; sty(g.armI, "width", s.w + "px"); sty(g.armI, "height", s.h + "px"); }
+      const reach = Math.max(10, Math.min(s.h, hy - 2)), d = u < .4 ? 0 : u < 1.1 ? ease((u - .4) / .7) : u < 1.3 ? 1 : 1 - ease((u - 1.3) / .6);
+      sty(g.arm, "display", d > .02 ? "block" : "none"); sty(g.arm, "left", Math.round(hx - s.w / 2) + "px"); sty(g.arm, "width", s.w + "px"); sty(g.arm, "height", Math.round(d * reach) + "px");
+      const cy = u < 1.1 ? hy : Math.round(d * reach) - 6;   // 집은 뒤엔 손바닥 끝에 붙어 같이 올라감
+      sty(g.ck, "display", u < 1.85 ? "block" : "none"); sty(g.ck, "left", Math.round(hx - g.cw / 2) + "px"); sty(g.ck, "top", Math.round(cy) + "px");
+      if (u < 1.1 && u > .2) { sty(g.say, "display", "block"); txt(g.say, X("자!", "Here!")); sty(g.say, "left", Math.round(cx - a.w * .42) + "px"); sty(g.say, "top", Math.max(2, Math.round(hy - 4)) + "px"); }   // "자!"는 머리 왼쪽(오른쪽은 모니터·🎉 딱지)
+      return;
+    }
+    /* 🥱 하품 전염 */
+    const Y = yw.find(e => e.sid === f.sid);
+    if (Y && seated(f, a, fl.F)) {
+      const u = tc - Y.t0;
+      if (u >= 0 && u < PALS.YAWN_LEN) { quiet();
+        const o = JSON.parse(a.pose), big = u > .3 && u < 1.9;
+        repose(a, Object.assign(o, { seated: 1, eyes: "c", mouth: big ? "o" : "", arms: big ? "r" : "" }), big ? -1 : 0); noHands();
+        sty(E.lab, "display", "block"); sty(E.lab, "color", ""); txt(E.lab, Y.k ? X("나도… 하암", "me too… yawn") : X("하아암~", "yaaawn~")); sty(E.lab, "left", Y.k ? "-38px" : "-24px");
+      }
+    }
+  }
+  return { pre, actor, off };
+}
+
 /* ================= 🎰 캡슐 뽑기 (GACHA: 카탈로그·뽑기·저장 공용 · 큰 화면 gachaBig · 미니 보기는 착용만 읽음, jhkwim/waitscape#86 · #53 다음 단계) =================
    1층 화분과 커피머신 자리 사이에 캡슐 뽑기 기계. 누르면 작은 판 → [돌리기 💰150] → 동전 · 손잡이 드르륵(90°씩 4번) · 캡슐이 굴러 나와 톡 열림 → 결과 카드.
-   움직임 줄이기·회의 모드(정적)면 연출 없이 결과 카드만. 보기용(기능·보상 없음), 결제는 간식·회식과 같은 길(h.spend → sv.funds).
-   - 값 150(간식 2~3개 · 하루 벌이 ≈ 950의 1/6) · 하루 횟수 제한 없음 · 같은 게 또 나오면 40%(💰60) 돌려받음(입사 지원서는 중복 없음)
+   움직임 줄이기·회의 모드(정적)면 연출 없이 결과 카드만. 보기용(기능·보상 없음), 결제는 간식·회식과 같은 길(h.pay → 본체 지갑, #197).
+   - 값 150(간식 2~3개 · 하루 벌이 ≈ 950의 1/6) · 하루 횟수 제한 없음
+   - 🧩 중복 조각(#197 5단계, 옛 💰60 환급 대신): 같은 게 또 나오면 조각 1(전설은 3) · 조각 5 = 아직 없는 흔함·드묾 하나 고르기, 15 = 전설 하나(입사 지원서는 교환 없음)
+   - ⭐ 전설 천장: 전설 없이 39번 돌렸으면 40번째는 전설(전설이 나오면 0부터). 시뮬레이션(2만 회): 도감 완성 평균 80 → 48회(중앙 42)
    - 등급 흔함 70 · 드묾 25 · 전설 5(%) → 그 등급 안에서 고르게. 비어 있는 등급은 흔함 → 드묾 → 전설 순으로 대신
    - 나오는 것 16종: 직원 액세서리 8(머리 7 · 얼굴 1, GA_ACC) · 책상 소품 6(DECOR "gacha" 팩) · 입사 지원서 2(🦉·🦔, 드묾 — 뽑으면 hire.unlock → 새 세션부터 출근,
      이미 풀린 동물의 지원서는 풀에서 빠짐). 전설(👑 왕관 · 🏆 트로피)이면 금빛 반짝 + 자리에 있는 직원들이 3초 박수
@@ -4912,11 +3939,12 @@ function habitBig(h) {
      sid는 세션마다 바뀌고 동물도 sid 해시라 매번 다를 수 있어서, 층 꾸밈(프로젝트)과 같은 기준에 프로바이더(Claude·Codex 등 서로 다른 일꾼)를 더함.
      같은 프로젝트·프로바이더로 다시 출근하면(새 세션 · 다른 동물이어도) 그대로 씀. 큰 화면 배우(아기·📋 일보 연출 포함)·사이드 직원 카드·미니 보기가 반영
    - 🎨 꾸미기 판 머리의 [📖 뽑기 도감 n/16]: 얻은 것은 그림·등급·개수, 못 얻은 칸은 실루엣("???")
-   - 저장 ctx.store "gacha" = { v: 1, own: { id: { n: 뽑은 수, t: 처음 뽑은 시각(초) } }, wear: { staffKey: { h: 머리 id, f: 얼굴 id, t } }, n: 뽑은 횟수, spent, back: 돌려받은 합, last: { id, t, dup } }
+   - 저장 ctx.store "gacha" = { v: 1, own: { id: { n: 뽑은 수, t: 처음 뽑은 시각(초) } }, wear: { staffKey: { h: 머리 id, f: 얼굴 id, t } }, n: 뽑은 횟수, spent, back: 돌려받은 합(옛 환급), last: { id, t, dup },
+     pity: 마지막 전설 뒤 돌린 수, sh: 🧩 조각 } — pity·sh는 v 1에 더한 필드(없으면 0)
      모르는 id(새 버전에서 뽑은 것)는 저장에 그대로 두되 그리지 않음 · wear는 200개까지(오래된 것부터) · 모르는 새 버전(v > 1)이면 읽기만(뽑기 막음). 큰 화면만 쓰고 미니 보기는 읽기만
    - 개발용 ?gacha=free(돈 안 듦) · legend · rare(그 등급 강제) · <아이템 id>(그것만) · all(이 창에서 모두 가진 것으로) — 쉼표로 여럿, 개발용이면 저장하지 않음 */
 const GACHA = (() => {
-  const VER = 1, PRICE = 150, BACK = .4, WEAR_MAX = 200;
+  const VER = 1, PRICE = 150, BACK = 0, WEAR_MAX = 200, PITY = 40, SH = { c: 5, r: 5, l: 15 }, SH_DUP = { c: 1, r: 1, l: 3 };   // BACK 0: 중복은 💰 대신 🧩 조각
   const TIER = { c: { n: ["흔함", "Common"], col: "#6adf8a", cap: "#6adf8a" }, r: { n: ["드묾", "Rare"], col: "#5aa8ff", cap: "#5aa8ff" }, l: { n: ["전설", "Legendary"], col: "#ffd23f", cap: "#ffd23f" } };
   const RATES = { c: 70, r: 25, l: 5 };
   const ACC_N = { cone: ["고깔모자", "Party hat"], ribbon: ["리본", "Ribbon"], beanie: ["털모자", "Knit hat"], pin: ["꽃 머리핀", "Flower pin"], phones: ["헤드폰", "Headphones"], straw: ["밀짚모자", "Straw hat"], crown: ["왕관", "Crown"], sun: ["선글라스", "Sunglasses"] };
@@ -4931,18 +3959,18 @@ const GACHA = (() => {
   const staffKey = (project, pk) => (pk || "other") + "|" + (project || "");
   const num = v => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0;
   const obj = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
-  const blank = () => ({ v: VER, own: Object.create(null), wear: Object.create(null), n: 0, spent: 0, back: 0, last: null });
+  const blank = () => ({ v: VER, own: Object.create(null), wear: Object.create(null), n: 0, spent: 0, back: 0, last: null, pity: 0, sh: 0 });
   function load(raw) {
     let j = null; try { j = JSON.parse(raw || "null"); } catch {}
     const d = blank(); if (!j || typeof j !== "object" || typeof j.v !== "number") return d;
     Object.keys(obj(j.own)).forEach(id => { const e = obj(j.own[id]); if (num(e.n) >= 1) d.own[id] = { n: Math.floor(e.n), t: num(e.t) }; });   // 모르는 id도 그대로 둠(새 버전에서 뽑은 것)
     Object.keys(obj(j.wear)).forEach(k => { const e = obj(j.wear[k]), w = {}; ["h", "f"].forEach(s => { if (typeof e[s] === "string" && e[s].length < 40) w[s] = e[s]; }); if (w.h || w.f) d.wear[k] = Object.assign(w, { t: num(e.t) }); });
-    d.n = num(j.n); d.spent = num(j.spent); d.back = num(j.back);
+    d.n = num(j.n); d.spent = num(j.spent); d.back = num(j.back); d.pity = Math.floor(num(j.pity)); d.sh = Math.floor(num(j.sh));
     const L = obj(j.last); if (typeof L.id === "string") d.last = { id: L.id, t: num(L.t), dup: !!L.dup };
     d.ro = j.v > VER;
     return d;
   }
-  const dump = d => JSON.stringify({ v: VER, own: d.own, wear: d.wear, n: d.n, spent: d.spent, back: d.back, last: d.last });
+  const dump = d => JSON.stringify({ v: VER, own: d.own, wear: d.wear, n: d.n, spent: d.spent, back: d.back, last: d.last, pity: d.pity, sh: d.sh });
   const has = (d, id) => !!(d.own[id] && d.own[id].n >= 1);
   /* 이번에 나올 수 있는 것: 지원서는 그 동물이 아직 잠겨 있고 아직 안 뽑았을 때만 */
   const poolOf = (d, locked) => ITEMS.filter(it => it.k !== "app" || (locked(it.an) && !has(d, it.id)));
@@ -4951,19 +3979,25 @@ const GACHA = (() => {
     const pool = poolOf(d, locked);
     let it = force && force.id ? pool.find(x => x.id === force.id) || BY[force.id] : null;
     if (!it) {
-      const r = rng() * 100, want = force && force.tier || (r < RATES.l ? "l" : r < RATES.l + RATES.r ? "r" : "c");
+      const r = rng() * 100, want = force && force.tier || (d.pity >= PITY - 1 ? "l" : r < RATES.l ? "l" : r < RATES.l + RATES.r ? "r" : "c");   // ⭐ 천장: 40번째는 전설
       let ps = pool.filter(x => x.t === want);
       for (const t of ["c", "r", "l"]) if (!ps.length) ps = pool.filter(x => x.t === t);
       it = ps[Math.min(ps.length - 1, Math.floor(rng() * ps.length))];
     }
     const dup = it.k !== "app" && has(d, it.id);
-    return { it, dup, back: dup ? back() : 0 };
+    return { it, dup, back: dup ? back() : 0, sh: dup ? SH_DUP[it.t] : 0 };
   }
   /* 결과를 저장 객체에 반영(돈은 본체가) */
   function apply(d, res, now) {
     const e = d.own[res.it.id]; d.own[res.it.id] = { n: (e ? e.n : 0) + 1, t: e && e.t ? e.t : now };
-    d.n += 1; d.spent += PRICE; d.back += res.back; d.last = { id: res.it.id, t: now, dup: res.dup };
+    d.n += 1; d.spent += PRICE; d.back += res.back || 0; d.last = { id: res.it.id, t: now, dup: res.dup };
+    d.pity = res.it.t === "l" ? 0 : d.pity + 1; d.sh += res.sh || 0;
   }
+  /* 🧩 조각 교환: 아직 없는 액세서리·책상 소품 하나(지원서 빼고) — 흔함·드묾 5 · 전설 15 */
+  const cost = id => BY[id] && BY[id].k !== "app" ? SH[BY[id].t] : 0;
+  const canSwap = (d, id) => !d.ro && cost(id) > 0 && !has(d, id) && d.sh >= cost(id);
+  function swap(d, id, now) { if (!canSwap(d, id)) return false; d.sh -= cost(id); d.own[id] = { n: 1, t: now }; d.last = { id, t: now, dup: false, swap: 1 }; return true; }
+  const left = d => Math.max(1, PITY - d.pity);   // 전설까지 남은 횟수(이번 포함 · 옛·손댄 저장의 큰 pity도 1)
   /* 착용: 가진(그리고 이 버전이 아는) 액세서리만, 슬롯이 맞을 때만 */
   function wearOf(d, key) {
     const w = d.wear[key]; if (!w) return null;
@@ -4985,9 +4019,10 @@ const GACHA = (() => {
   }
   /* 돌릴 수 있나: "" | ro(새 버전 저장) | poor */
   const why = (d, funds, free) => d.ro ? "ro" : !free && funds < PRICE ? "poor" : "";
-  return { VER, PRICE, BACK, RATES, TIER, ITEMS, BY, back, staffKey, load, dump, has, poolOf, roll, draw, why, apply, wearOf, setWear, count };
+  return { VER, PRICE, BACK, PITY, SH, SH_DUP, cost, canSwap, swap, left, RATES, TIER, ITEMS, BY, back, staffKey, load, dump, has, poolOf, roll, draw, why, apply, wearOf, setWear, count };
 })();
 
+/* @test-end GACHA */
 /* ---------- 🎰 큰 화면: 1층 뽑기 기계 · 연출 · 결과 카드 · 착용 · 도감 HTML. h = 스튜디오 본체 연결 ---------- */
 function gachaBig(h) {
   const { ctx, doc, mkEl, sty, txt, html, X } = h, GA = GACHA, en = () => ctx.lang === "en", K = "#4a3560";
@@ -5021,7 +4056,7 @@ function gachaBig(h) {
   let G = null, ui = { pop: "", res: null }, spin = null, clap = { a: -9, b: -9 }, lastTap = -9;   // pop: "" | menu | res · spin: { t0, res, fast }
   const locked = id => !!(h.hire && h.hire.lockedReal(id));
   function build(o) {
-    G = null; const fl = o.FL[o.n]; if (!fl) return;
+    G = null; const fl = o.FL[o.n + 1] || o.FL[o.n]; if (!fl) return;   // 🏛️ 1층 로비(#201)
     const B = fl.B, ms = WB.pix(ART.mach, SC);
     G = { F: fl.F, B, top: B - ms.h };
     G.m = mkEl("div", "b ga-m", fl.F, { left: MX + "px", top: G.top + "px", width: ms.w + "px", height: ms.h + "px" });
@@ -5089,45 +4124,56 @@ function gachaBig(h) {
   }
   function render() {
     pop.hidden = !ui.pop; if (!ui.pop) return;
-    const funds = h.funds(), free = dev.on.has("free"), poor = !free && funds < GA.PRICE, c = GA.count(d), busy = !!spin;
-    const spinBtn = (lab) => `<button type="button" class="dc-btn ga-go${poor || busy || d.ro ? " dis" : ""}" data-act="ga-spin"${poor || busy || d.ro ? ' aria-disabled="true"' : ""}>🎰 ${lab} <b>💰${GA.PRICE}</b></button>`;
-    const why = d.ro ? X("새 버전 저장이라 이 버전에선 못 돌려요", "Saved by a newer version · can't spin here") : poor ? X(`💰 ${GA.PRICE - funds} 모자라요 · 완료하면 +${EARN.done}, 10분↑ +${EARN.big} · ⚡ 빠른 답장 +${FAST.base}`, `💰 ${GA.PRICE - funds} short · +${EARN.done} per done, +${EARN.big} for 10 min+ · ⚡ quick reply +${FAST.base}`) : "";
+    const funds = h.funds(), free = dev.on.has("free"), poor = !free && funds < GA.PRICE, c = GA.count(d), busy = !!spin, ro = d.ro || (!dev.any && h.ro());   // 본체 저장 읽기 전용(#197)도 못 돌림
+    const spinBtn = (lab) => `<button type="button" class="dc-btn ga-go${poor || busy || ro ? " dis" : ""}" data-act="ga-spin"${poor || busy || ro ? ' aria-disabled="true"' : ""}>🎰 ${lab} <b>💰${GA.PRICE}</b></button>`;
+    const why = ro ? X("새 버전 저장이라 이 버전에선 못 돌려요", "Saved by a newer version · can't spin here") : poor ? X(`💰 ${GA.PRICE - funds} 모자라요 · 완료하면 +${EARN.done}, 10분↑ +${EARN.big} · ⚡ 빠른 답장 +${FAST.base}`, `💰 ${GA.PRICE - funds} short · +${EARN.done} per done, +${EARN.big} for 10 min+ · ⚡ quick reply +${FAST.base}`) : "";
     let b;
     if (ui.pop === "res" && ui.res) {
       const r = ui.res, it = r.it, L = it.t === "l";
       const msg = it.k === "app" ? X(`${EMO[it.an]} ${h.aName(it.an)}${h.josa(h.aName(it.an), "이", "가")} 입사했어요! 다음 새 세션부터 출근해요`, `${EMO[it.an]} ${h.aName(it.an)} joined! Shows up from the next new session`)
-        : it.k === "acc" ? X("🎨 꾸미기 판에서 층을 고르면 직원에게 씌워 줄 수 있어요", "Pick a floor in 🎨 Decorate to put it on someone")
+        : it.k === "acc" ? X("누구에게 씌울까요? · 다시 누르면 벗어요", "Who should wear it? · click again to take it off")
         : X("🎨 꾸미기 판 → 책상 칸에 놓아요", "Place it on a desk spot in 🎨 Decorate");
       b = `<div class="ga-res${L ? " leg" : ""}">${L ? `<i class="ga-sp a">✦</i><i class="ga-sp b">✦</i><i class="ga-sp c">✦</i>` : ""}<div class="ga-art">${artHTML(it, 3, false, it.k === "acc" ? (h.model().floors[0] || {}).animal : null)}</div>
-        <div class="ga-tx">${tierB(it.t)}<b class="ga-nm">${esc(nm(it))}</b>${r.dup ? `<span class="ga-dup">${X(`이미 있어요 · 💰${r.back} 돌려받음`, `Already have it · 💰${r.back} back`)}</span>` : `<span class="ga-new">NEW!</span>`}<span class="ga-msg">${esc(msg)}</span></div></div>
-        <div class="ga-acts">${spinBtn(X("한 번 더", "Again"))}${it.k !== "app" ? `<button type="button" class="dc-btn" data-act="ga-decor">🎨 ${X("꾸미기", "Decorate")}</button>` : ""}<button type="button" class="dc-btn" data-act="ga-close">${X("닫기", "Close")}</button></div>${why ? `<div class="ga-why">${esc(why)}</div>` : ""}`;
+        <div class="ga-tx">${tierB(it.t)}<b class="ga-nm">${esc(nm(it))}</b>${r.dup ? `<span class="ga-dup">${X(`이미 있어요 · 🧩 조각 +${r.sh}`, `Already have it · 🧩 +${r.sh} shard${r.sh > 1 ? "s" : ""}`)}</span>` : `<span class="ga-new">NEW!</span>`}<span class="ga-msg">${esc(msg)}</span></div></div>
+        ${it.k === "acc" ? wearPick(it) : ""}<div class="ga-acts">${spinBtn(X("한 번 더", "Again"))}${it.k === "desk" ? `<button type="button" class="dc-btn" data-act="ga-decor">🎨 ${X("꾸미기", "Decorate")}</button>` : ""}<button type="button" class="dc-btn" data-act="ga-close">${X("닫기", "Close")}</button></div>${why ? `<div class="ga-why">${esc(why)}</div>` : ""}`;
     } else {
       b = `<div class="ga-menu"><div class="ga-art">${img(WB.pix(ART.mach, 2))}</div><div class="ga-tx"><span>${X(`한 번 💰${GA.PRICE} · 횟수 제한 없음`, `💰${GA.PRICE} a spin · no daily limit`)}</span>
         <span class="ga-odds">${["c", "r", "l"].map(t => `<span class="ga-o">${tierB(t)} ${GA.RATES[t]}%</span>`).join("")}</span>
         <span>${X("직원 액세서리 · 책상 소품 · 📄 입사 지원서", "Accessories · desk toys · 📄 job applications")}</span>
-        <span>${X(`같은 게 나오면 💰${GA.back()} 돌려받아요`, `Duplicates refund 💰${GA.back()}`)}</span></div></div>
+        <span>${X(`⭐ 전설까지 ${GA.left(d)}번 · 🧩 조각 ${d.sh}`, `⭐ Legendary within ${GA.left(d)} · 🧩 ${d.sh} shards`)}</span>
+        <span class="ga-sm">${X(`중복은 조각 1(전설 3) · 조각 ${GA.SH.c}개로 흔함·드묾, ${GA.SH.l}개로 전설을 📖 도감에서 골라요`, `Dupes give 1 shard (legendary 3) · trade ${GA.SH.c} for a common/rare, ${GA.SH.l} for a legendary in 📖`)}</span></div></div>
         <div class="ga-acts">${spinBtn(X("돌리기", "Spin"))}<button type="button" class="dc-btn" data-act="ga-dex">📖 ${X("도감", "Collection")} ${c.have}/${c.all}</button><button type="button" class="dc-btn" data-act="ga-close">${X("닫기", "Close")}</button></div>${why ? `<div class="ga-why">${esc(why)}</div>` : ""}`;
     }
     html(pop, `<div class="ga-hd">🎰 ${X("캡슐 뽑기", "Capsule machine")}<span class="ga-fund">💰 ${funds.toLocaleString("en-US")}</span></div>${b}`);
     place();
   }
+  /* 👒 뽑기 결과에서 바로 씌우기(#197 4단계): 지금 보이는 직원(같은 프로젝트·직원은 한 번) — 누르면 그 직원에게, 씌운 사람을 다시 누르면 벗음 */
+  function wearPick(it) {
+    const seen = new Set(), fs = h.model().floors.filter(f => f.s && f.s.project).filter(f => { const k = GA.staffKey(f.s.project, f.pk); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
+    if (!fs.length) return `<div class="ga-wp"><em>${X("지금 출근한 직원이 없어요 · 🎨 꾸미기 판에서 나중에 씌워요", "No one's in right now · put it on later from 🎨 Decorate")}</em></div>`;
+    return `<div class="ga-wp">` + fs.map(f => { const k = GA.staffKey(f.s.project, f.pk), on = (d.wear[k] || {})[it.s] === it.id;
+      const dup = fs.filter(g => g.animal === f.animal).length > 1, tag = !dup ? "" : h.hideText() ? ` ${h.n() + 2 - h.model().floors.indexOf(f)}F` : `·${esc(String(f.s.project).slice(0, 12))}`;   // 같은 동물이 여럿이면 구별(🤫면 층 번호)
+      return `<button type="button" class="dc-btn ga-w${on ? " on" : ""}" data-act="ga-wear" data-k="${esc(k)}" data-s="${it.s}" data-id="${it.id}">${EMO[f.animal]} ${esc(h.aName(f.animal))}${tag}${on ? " ✓" : ""}</button>`; }).join("") + `</div>`;
+  }
   function showRes(r) { ui.res = r; ui.pop = "res"; render(); h.kick(); }
-  function open() { if (h.hidden() || h.dr() || !G) return; ui.pop = spin ? "res" : "menu"; if (!spin) ui.res = null; render(); }
+  function open() { if (h.hidden() || h.dr() || !G) return; if (h.toMain) return h.toMain();   /* 📌 미니 보기: 작은 창에 판을 열지 않고 큰 창에서 엶(#240) */
+    ui.pop = spin ? "res" : "menu"; if (!spin) ui.res = null; render(); }
   function close() { ui.pop = ""; render(); }
   /* 돌리기: 결과를 바로 저장(창을 닫아도 안 잃게)하고 연출은 그 뒤 */
   function doSpin() {
     const tc = h.clockT(), free = dev.on.has("free");
     if (spin || tc - lastTap < .5 || GA.why(d, h.funds(), free)) return render();
     lastTap = tc; reload();
+    if (!dev.any && !h.can(GA.PRICE)) return render();   // 💰 본체 저장이 읽기 전용이면(#197) 돈을 못 빼니 뽑지 않음
     if (GA.why(d, h.funds(), free)) return render();   // 다시 읽어 보니 그새 새 버전 창이 v2로 씀 → 돈만 빠지지 않게
     const force = dev.on.has("legend") ? { tier: "l" } : dev.on.has("rare") ? { tier: "r" } : (id => id ? { id } : null)([...dev.on].find(x => GA.BY[x]));
     /* 지원서: 결제·저장 전에 먼저 잠금을 풂 — 못 풀면 지원서를 빼고 다시 뽑음("입사했어요!" 거짓 표시 없음) · 개발용이면 풀지 않음 */
     const res = GA.draw(d, Math.random, locked, force, dev.any || !h.hire ? null : an => h.hire.unlock(an));
     const now = Date.now() / 1000;
     GA.apply(d, res, now); save();
-    if (!dev.any) { h.spend(GA.PRICE - res.back); h.float(-(GA.PRICE - res.back)); h.saveNow(); }   // 개발용 쿼리(?gacha=)면 자금도 건드리지 않음
+    if (!dev.any) { h.pay(GA.PRICE - res.back); h.float(-(GA.PRICE - res.back)); h.saveNow(); }   // 개발용 쿼리(?gacha=)면 자금도 건드리지 않음
     const it = res.it;
-    h.log("🎰", X(`뽑기: ${nm(it)} (${GA.TIER[it.t].n[0]})${res.dup ? ` · 중복 +${res.back}` : ""}`, `Gacha: ${nm(it)} (${GA.TIER[it.t].n[1]})${res.dup ? ` · dup +${res.back}` : ""}`));
+    h.log("🎰", X(`뽑기: ${nm(it)} (${GA.TIER[it.t].n[0]})${res.dup ? ` · 중복 🧩+${res.sh}` : ""}`, `Gacha: ${nm(it)} (${GA.TIER[it.t].n[1]})${res.dup ? ` · dup 🧩+${res.sh}` : ""}`));
     ui.res = null; ui.pop = h.anim() ? "" : "res"; if (!h.anim()) ui.res = res;
     spin = { t0: tc, res, fast: !h.anim() };
     if (it.t === "l" && h.anim()) clap = { a: tc + T_POP, b: tc + T_POP + 3 };
@@ -5139,11 +4185,18 @@ function gachaBig(h) {
     if (act === "ga-close") return close();
     if (act === "ga-dex") { close(); return h.openDex(); }
     if (act === "ga-decor") { close(); return h.openDecor(); }
+    if (act === "ga-swap") {   // 🧩 조각으로 고르기(📖 도감 칸)
+      const id = b.dataset.id, kb = doc.activeElement === b; if (dev.any || !GA.BY[id] || h.ro()) return; reload();
+      if (!GA.swap(d, id, Date.now() / 1000)) return h.tray();
+      save(); read(h.model().floors); h.log("🧩", X(`조각 ${GA.cost(id)}개로 ${nm(GA.BY[id])} 받았어요`, `Traded ${GA.cost(id)} shards for ${nm(GA.BY[id])}`)); h.tray(); h.kick(); if (ui.pop) render();
+      if (kb) { const nx = doc.querySelector(".dc-tray button.ga-cell.swp") || doc.querySelector(".dc-tray .ga-dexb"); if (nx) try { nx.focus({ preventScroll: true }); } catch {} }   // 키보드로 바꿨으면 다음 교환 칸(없으면 📖)으로
+      return;
+    }
     if (act === "ga-wear") {   // 🎨 꾸미기 판 👒 줄: 같은 걸 다시 누르면 벗음
       const k = b.dataset.k, s = b.dataset.s, id = b.dataset.id || "";
       if (!k || !["h", "f"].includes(s) || (id && (!GA.BY[id] || !GA.has(d, id) || GA.BY[id].s !== s))) return;
       reload(); const cur = d.wear[k] && d.wear[k][s];
-      GA.setWear(d, k, s, cur === id ? "" : id, Date.now() / 1000); save(); read(h.model().floors); h.tray(); h.kick();
+      GA.setWear(d, k, s, cur === id ? "" : id, Date.now() / 1000); save(); read(h.model().floors); h.tray(); h.kick(); if (ui.pop) render();   // 뽑기 결과의 씌우기 줄도 다시
     }
   }
   /* 기계 누르기(캡처 단계 — 👆 창·화분 반응으로 넘기지 않음) · Enter/Space */
@@ -5151,7 +4204,7 @@ function gachaBig(h) {
   ctx.listen(doc, "keydown", e => {
     const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ""));
     if (e.repeat && pop.contains(t)) { e.preventDefault(); return; }   // [한 번 더]에서 Enter를 꾹 눌러도 연달아 돌지 않게
-    if (G && t === G.hit && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } else if (ui.pop && e.key === "Escape" && !typing) close(); });
+    if (G && t === G.hit && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } else if (ui.pop && e.key === "Escape" && !typing) { close(); e.stopImmediatePropagation(); } });   // Escape는 뽑기 판만 닫음(꾸미기 판은 그대로)
   /* 🎨 꾸미기 판 👒 줄(층을 고르면, 간식 줄 아래) */
   function row(fs) {
     const seen = new Set(), owned = GA.ITEMS.filter(it => it.k === "acc" && GA.has(d, it.id));
@@ -5166,8 +4219,11 @@ function gachaBig(h) {
   /* 📖 뽑기 도감(꾸미기 판 본문) */
   function dex() {
     const c = GA.count(d), grp = [["acc", X("👒 액세서리", "👒 Accessories")], ["desk", X("🗃️ 책상 소품", "🗃️ Desk toys")], ["app", X("📄 입사 지원서", "📄 Job applications")]];
-    return `<div class="ga-dex"><div class="ga-dh">📖 ${X("뽑기 도감", "Gacha collection")} <b>${c.have}/${c.all}</b> · ${X(`뽑은 횟수 ${d.n} · 돌려받은 💰${d.back}`, `${d.n} spins · 💰${d.back} refunded`)}</div>` + grp.map(([k, t]) => `<div class="ga-dg"><span class="ga-dt">${t}</span>${GA.ITEMS.filter(it => it.k === k).map(it => { const o = GA.has(d, it.id), n = o ? d.own[it.id].n : 0;
-      return `<span class="ga-cell t-${it.t}${o ? "" : " un"}" data-dcap="${esc(o ? `${nm(it)} · ${GA.TIER[it.t].n[en() ? 1 : 0]}${n > 1 ? " · ×" + n : ""}` : X(`??? · ${GA.TIER[it.t].n[0]} · 아직 못 뽑았어요`, `??? · ${GA.TIER[it.t].n[1]} · not found yet`))}">${artHTML(it, 2, !o)}<em>${o ? esc((it.sn || it.n)[en() ? 1 : 0]) : "???"}</em>${n > 1 ? `<u>×${n}</u>` : ""}</span>`; }).join("")}</div>`).join("") + `</div>`;
+    return `<div class="ga-dex"><div class="ga-dh">📖 ${X("뽑기 도감", "Gacha collection")} <b>${c.have}/${c.all}</b> · 🧩 <b>${d.sh}</b> · ${X(`⭐ 전설까지 ${GA.left(d)}번`, `⭐ legendary within ${GA.left(d)}`)}</div>` + grp.map(([k, t]) => `<div class="ga-dg"><span class="ga-dt">${t}</span>${GA.ITEMS.filter(it => it.k === k).map(it => { const o = GA.has(d, it.id), n = o ? d.own[it.id].n : 0, co = GA.cost(it.id), ok = !o && !dev.any && !h.ro() && GA.canSwap(d, it.id);   // 본체 저장이 읽기 전용(#197)이어도 교환 칸을 잠금
+      const cap = o ? `${nm(it)} · ${GA.TIER[it.t].n[en() ? 1 : 0]}${n > 1 ? " · ×" + n : ""}` : !co ? X(`??? · ${GA.TIER[it.t].n[0]} · 뽑기로만 나와요`, `??? · ${GA.TIER[it.t].n[1]} · only from spins`)
+        : ok ? X(`??? · ${GA.TIER[it.t].n[0]} · 🧩 ${co}개로 바로 받아요`, `??? · ${GA.TIER[it.t].n[1]} · trade 🧩 ${co} for it`) : X(`??? · ${GA.TIER[it.t].n[0]} · 🧩 ${co}개면 바꿀 수 있어요(지금 ${d.sh})`, `??? · ${GA.TIER[it.t].n[1]} · trade 🧩 ${co} (you have ${d.sh})`);
+      const inner = `${artHTML(it, 2, !o)}<em>${o ? esc((it.sn || it.n)[en() ? 1 : 0]) : "???"}</em>${n > 1 ? `<u>×${n}</u>` : !o && co ? `<u class="sw${ok ? " ok" : ""}">🧩${co}</u>` : ""}`;
+      return ok ? `<button type="button" class="ga-cell t-${it.t} un swp" data-act="ga-swap" data-id="${it.id}" data-dcap="${esc(cap)}">${inner}</button>` : `<span class="ga-cell t-${it.t}${o ? "" : " un"}" data-dcap="${esc(cap)}">${inner}</span>`; }).join("")}</div>`).join("") + `</div>`;
   }
   /* 🎉 전설: 자리에 있는 직원들 박수(만세 ↔ 내림, 3초) — 정적이면 없음 */
   function actor(i, fl, f, a, T, tc, anim) {
@@ -5175,7 +4231,10 @@ function gachaBig(h) {
     if (a.loc !== "home" || a.moving || a.par !== fl.F) return;
     const o = JSON.parse(a.pose || "{}"); h.setP(a, Object.assign(o, { arms: Math.floor(tc / .14) % 2 ? "u" : "", mouth: "o", eyes: "o" }));
   }
-  return { build, read, frame, tap, row, dex, actor, reload, render, dev: () => dev.any, wearSid: sid => wmap.get(sid) || null, count: () => GA.count(d), has: id => GA.has(d, id), on: () => !!ui.pop, busy: () => !!spin || !!ui.pop, spinning: () => !!spin, close };
+  /* 📌 미니 보기에서 누른 뽑기 기계(gaOpen, 2분 안) → 큰 창에서 판을 엶 */
+  const born = h.clockT();
+  function poll() { let t = 0; try { t = +ctx.store.get("gaOpen", "") || 0; } catch {} if (!t || h.clockT() - born < 1.5) return; ctx.store.set("gaOpen", ""); if (Date.now() - t < 120000) open(); }
+  return { build, read, frame, tap, row, dex, actor, reload, render, poll, dev: () => dev.any, wearSid: sid => wmap.get(sid) || null, count: () => GA.count(d), has: id => GA.has(d, id), on: () => !!ui.pop, busy: () => !!spin || !!ui.pop, spinning: () => !!spin, close, open, price: GA.PRICE };
 }
 
 /* ================= 🍩 간식 · 🍖 회식 (TREAT: 카탈로그·저장·그림 공용 · 큰 화면 treatBig — 미니 보기는 책상 위 간식 그림만 읽기(#157). 본체에는 연결 줄만, jhkwim/waitscape#79) =================
@@ -5190,7 +4249,7 @@ function gachaBig(h) {
      자기 층에서 "회식이다!" 하고 엘리베이터 쪽으로 사라짐 → 옥상 계단실에서 나와 그릴 둘레로(연기·불꽃·지글지글·전구 줄) → 수다 → "건배! 🍻" → "잘 먹었습니다!" → 계단실로.
      연출 동안 건물 위에 옥상 자리(ROOF_H)를 더 둠 — 하늘에 자리가 없으면 건물이 잠깐 작아짐. 움직임 줄이기(또는 연출 중 움직임이 꺼지면)면 정지 장면 카드.
      🙈 눈치 모드가 오면 바로 끝냄 · 📋 일보 연출·눈치 모드 중엔 시작 못 함. 다음 날 하루 동안 1층 오른쪽 벽(🛒 카트 위)에 "📷 어제 회식 사진" 액자(참석 동물 최대 4).
-   - 결제는 SHOP·🎨 소품과 같은 길(h.spend → 본체 sv.funds·saveSoon → saveNow) · 스튜디오 로그 한 줄 · 자금 옆 −숫자. 빠른 연타: 같은 직원은 0.6초 잠금, 개수·자금은 누를 때마다 다시 확인.
+   - 결제는 🎨 소품·뽑기와 같은 길(h.can 확인 → h.pay → 본체 지갑 · saveNow, #197) · 스튜디오 로그 한 줄 · 자금 옆 −숫자. 빠른 연타: 같은 직원은 0.6초 잠금, 개수·자금은 누를 때마다 다시 확인.
    - 저장 ctx.store "treat" = { v: 1, d: "YYYY-MM-DD"(간식의 날), s: { sid: [{ k: 간식 id, t: 산 시각(초) }, …최대 2] }, dn: { d: 회식한 날, t, w: [{ a: 동물, p: 프로바이더, sh: 0|1 }, …최대 6] } }.
      없으면 기본값 · 모르는 필드는 버림 · 잘못된 값(모르는 간식 id·숫자 아님·모르는 동물)은 그 항목만 버림 · 날이 바뀌면 s를 비움(dn은 다음 날 사진용으로 남김) · sid 40개까지.
      큰 화면만 씀. 모르는 새 버전(v > 1)이면 읽기만.
@@ -5310,7 +4369,7 @@ function treatBig(h) {
   /* ---------- 🍩 사기 (🎨 꾸미기 판의 간식 줄) ---------- */
   const floorOf = sid => h.model().floors.find(f => f.sid === sid);
   function row(fs) {   // fs = 고른 층(프로젝트)의 층들 → 판 HTML (판은 1초마다 다시 그림 → 자금·새벽 4시가 바로 반영)
-    roll(); const funds = h.funds(), ro = !!s.ro;
+    roll(); const funds = h.funds(), ro = !!s.ro || (!dev.any && h.ro());   // 본체 저장 읽기 전용(#197)
     return `<div class="tr-rows">` + fs.slice(0, 3).map(f => {
       const L = listOf(f.sid), n = L.length, full = n >= R.MAX, an = f.animal, nmA = h.aName(an);
       const btns = R.KINDS.map(k => {
@@ -5326,13 +4385,13 @@ function treatBig(h) {
   }
   function buy(sid, id) {
     const k = R.KIND[id], f = floorOf(sid), tc = h.clockT();
-    if (s.ro || !k || !f) return false;   // 새 버전 저장(읽기 전용): 기록을 못 남기니 결제도 안 함(하루 상한이 무너지지 않게)
+    if (s.ro || (!dev.any && h.ro()) || !k || !f) return false;   // 새 버전 저장(읽기 전용): 기록을 못 남기니 결제도 안 함(하루 상한이 무너지지 않게)
     if (lock.has(sid) && tc - lock.get(sid) < .6) return false;   // 빠른 연타(더블 클릭) = 한 번
     roll();
     const L = dev.treat ? [] : listOf(sid);
-    if (L.length >= R.MAX || h.funds() < k.p) return false;
+    if (L.length >= R.MAX || (!dev.any && !h.can(k.p))) return false;
     lock.set(sid, tc);
-    if (!dev.any) { h.spend(k.p); h.float(-k.p); }
+    if (!dev.any) { h.pay(k.p); h.float(-k.p); }
     if (!dev.treat) { (s.s[sid] = L.slice()).push({ k: id, t: nowS() }); const ks = Object.keys(s.s); if (ks.length > 40) ks.sort((a, b) => s.s[a][0].t - s.s[b][0].t).slice(0, ks.length - 40).forEach(x => delete s.s[x]); save(); }
     h.saveNow();
     react.set(sid, { id, t0: tc, n: L.length + 1 });
@@ -5393,7 +4452,7 @@ function treatBig(h) {
   const busy = () => !!h.nx();   // 🙈 눈치 모드 중엔 못 감(📋 일보 연출은 카드를 닫으며 끝남)
   /* 갈 직원: 화면의 직원(제자리 · 책상 배치 · 질문·멈춤 아님) 먼저, 모자라면 오늘 일보의 workers(화면에 없는 직원은 옥상 계단실로만 옴) */
   /* 사장실이 바쁨: 질문 중이거나 질문하러 가는 직원 · 감사 인사 · 돌아가는 엘리베이터 — 이때 사장님은 옥상에 안 감(사장실 질문 흐름은 사장님 자리를 전제로 함) */
-  const askBusy = () => h.model().floors.some(f => f.kind === "ask") || [...h.actors.values()].some(a => a.goal === "boss" || a.loc === "boss" || (a.loc === "car" && a.goal === "home"));
+  const askBusy = () => h.model().floors.some(f => f.kind === "ask") || [...h.actors.values()].some(a => a.goal === "boss" || (a.loc === "boss" && !a.hq) || (a.loc === "car" && a.goal === "home" && !a.hq));   // 🏢 커피 마시러 온 직원은 빼고
   /* 저녁: 17시 ~ 다음 날 새벽 4시(하루 경계와 같음) · 개발용 쿼리는 시간 제한 없음 */
   const evening = () => { if (dev.any) return true; const hh = new Date(nowS() * 1000).getHours(); return hh >= 17 || hh < 4; };
   const cap = () => askBusy() ? R.W_MAX : R.W_MAX - 1;   // 사장님이 올라가면 옥상 자리 하나를 사장님이 씀
@@ -5411,8 +4470,8 @@ function treatBig(h) {
   function cardBtn(c) {
     if (!c || !c.d || c.kind === "morning" || c.d.today === false) return { show: false };
     const n = members(c.d).length, need = R.DINNER - h.funds();
-    const st = s.ro ? ["ro", X("🍖 회식 · 새 버전에서 저장한 기록이라 여기선 못 가요", "🍖 Team dinner · saved by a newer version, not available here")]
-      : doneToday() ? ["done", X("🍖 오늘 회식 완료 ✓ · 내일 1층에 사진이 걸려요", "🍖 Team dinner done ✓ · photo on 1F tomorrow")]
+    const st = s.ro || (!dev.any && h.ro()) ? ["ro", X("🍖 회식 · 새 버전에서 저장한 기록이라 여기선 못 가요", "🍖 Team dinner · saved by a newer version, not available here")]
+      : doneToday() ? ["done", X("🍖 오늘 회식 완료 ✓ · 내일 사장실에 사진이 걸려요", "🍖 Team dinner done ✓ · photo in the office tomorrow")]
       : !evening() ? ["early", X("🍖 회식은 17시부터", "🍖 Team dinner opens at 5 pm")]
       : !n ? ["none", X("🍖 회식 갈 직원이 없어요", "🍖 No one to take to dinner")]
       : need > 0 ? ["poor", X(`🍖 회식 · 💰${need.toLocaleString("en-US")} 모자라요`, `🍖 Team dinner · 💰${need.toLocaleString("en-US")} short`)]
@@ -5421,12 +4480,12 @@ function treatBig(h) {
     return { show: true, dis: st[0] !== "ok", text: st[1], title: X("오늘 일한 직원들이 옥상에서 바베큐 (보기용 · 하루 한 번)", "Today's crew grills on the rooftop (looks only · once a day)") };
   }
   function go(d) {
-    if (s.ro || S || cardEl || busy() || doneToday() || !evening() || h.funds() < R.DINNER) return false;   // s.ro: 새 버전 저장이면 기록(dn)을 못 남기니 결제도 안 함
+    if (s.ro || (!dev.any && h.ro()) || S || cardEl || busy() || doneToday() || !evening() || (!dev.any && !h.can(R.DINNER))) return false;   // s.ro: 새 버전 저장이면 기록(dn)을 못 남기니 결제도 안 함
     if (!members(d).length) return false;   // 갈 직원이 없으면 카드를 닫지 않음
     h.drClose();   // 카드를 닫으며 📋 일보 연출도 끝(직원이 제자리로) → 그다음에 갈 직원을 셈
     const mem = members(d); if (!mem.length || h.drActive()) return false;
     s.dn = { d: today(), t: nowS(), w: mem.map(m => ({ a: m.animal, p: m.pk, sh: m.shiny ? 1 : 0 })) }; save();   // 결제보다 먼저 표시(두 번 못 감)
-    if (!dev.any) { h.spend(R.DINNER); h.float(-R.DINNER); h.saveNow(); }   // 개발용 쿼리면 공짜(간식과 같음)
+    if (!dev.any) { h.pay(R.DINNER); h.float(-R.DINNER); h.saveNow(); }   // 개발용 쿼리면 공짜(간식과 같음)
     h.log("🍖", X(`회식! 옥상 바베큐 (${mem.length}명) −${R.DINNER.toLocaleString("en-US")}`, `Team dinner! Rooftop BBQ (${mem.length}) −${R.DINNER.toLocaleString("en-US")}`) + (dev.any ? " (dev)" : ""));
     start(mem); return true;
   }
@@ -5567,7 +4626,7 @@ function treatBig(h) {
     cardEl.setAttribute("role", "dialog"); cardEl.setAttribute("aria-modal", "true"); cardEl.setAttribute("aria-label", X("옥상 회식", "Rooftop team dinner"));
     cardEl.innerHTML = `<div class="dn-box" tabindex="-1"><div class="dn-hd">🍖 ${esc(X("오늘의 회식 · 옥상 바베큐", "Team dinner · rooftop BBQ"))}</div>
       <div class="dn-sc"><i class="dn-lt"></i><img alt="" src="${cp.url}" style="left:8px;bottom:24px;width:${cp.w}px;height:${cp.h}px"><img alt="" src="${gp.url}" style="left:${180 - gp.w / 2}px;bottom:24px;width:${gp.w}px;height:${gp.h}px">${ppl}<span class="dn-say">${esc(X("건배! 🍻", "Cheers! 🍻"))}</span><i class="dn-flr"></i></div>
-      <div class="dn-ft">${esc(X(`${ws.map(m => EMO[m.animal]).join("")} ${ws.length}명 · 내일 1층에 회식 사진이 걸려요`, `${ws.map(m => EMO[m.animal]).join("")} ${ws.length} · the photo goes up on 1F tomorrow`))}</div>
+      <div class="dn-ft">${esc(X(`${ws.map(m => EMO[m.animal]).join("")} ${ws.length}명 · 내일 사장실에 회식 사진이 걸려요`, `${ws.map(m => EMO[m.animal]).join("")} ${ws.length} · the photo goes up in the office tomorrow`))}</div>
       <div class="dr-btns"><button type="button" data-act="dn-close" class="x">✓ ${esc(X("닫기", "Close"))}</button></div></div>`;
     fitCard(); cardEl.firstChild.focus({ preventScroll: true });   // 포커스는 카드로(닫기 버튼은 Tab 한 번)
   }
@@ -5621,7 +4680,7 @@ function treatBig(h) {
     blockPoke: pk => !!S && (String(pk || "") === "boss.a" && bossAway(h.clockT()) || [...S.sids].some(sid => String(pk || "").startsWith(sid + "."))) };
 }
 
-/* ================= 😴 졸음 · 🍱 점심 (NAP: 단계·메뉴·그림 공용 · 큰 화면 napBig만 — 미니 보기(mountLobby)는 그대로. 본체에는 연결 줄만, jhkwim/waitscape#106) =================
+/* ================= 😴 졸음 · 🍱 점심 (NAP: 단계·메뉴·그림 공용 · 큰 화면 napBig(미니 보기도 같은 코드). 본체에는 연결 줄만, jhkwim/waitscape#106) =================
    - 😴 쉬는 중(☕ idle, 책상에 앉아 ☕ 기본 자세일 때)인 직원은 쉰 시간(ctx.now() − 쉬기 시작 — 완료 뒤 5분이 지나 쉼이 된 세션은 그 5분을 뺌)에 따라 졸음이 깊어짐:
      0~5분 커피 한 모금(모두) · 5~15분 꾸벅꾸벅 + Z(8초마다 고개가 툭 떨어져 "쿵" → 번쩍 눈 뜨고 다시 꾸벅) · 15분↑ 책상에 엎드려 쿨쿨(Z 크게 · 코 풍선 🫧).
      (설정 '활성 세션만'의 기본 30분이 지나면 화면에서 빠지므로 그 안에 세 단계가 다 보이게)
@@ -5752,7 +4811,7 @@ function napBig(h) {
   return { actor, off, post };
 }
 
-/* ================= 🎲 랜덤 이벤트 (EVT: 일정·보상·저장·그림 공용 · 큰 화면 eventBig만 — 미니 보기(mountLobby)는 없음. 본체에는 연결 줄만, jhkwim/waitscape#100) =================
+/* ================= 🎲 랜덤 이벤트 (EVT: 일정·보상·저장·그림 공용 · 큰 화면 eventBig(미니 보기도 같은 코드). 본체에는 연결 줄만, jhkwim/waitscape#100) =================
    스튜디오에 가끔 예고 없이 찾아오는 손님·소동. 누르면 작은 보상(💰) + 스튜디오 로그 한 줄. 25~50분마다 하나(무작위), 안 누르면 약 60초(🌠 8초) 뒤 떠남.
    - 🍕 피자 배달부(+20): 1층 현관문으로 들어와(종 딸랑) 사장님 책상 앞(x 220~284 · 직원과 같은 4배)까지 걸어와 "배달이요~!" → 누르면 사장님이 상자를 받아 책상 가장자리에 들고(김 모락)
      일하는 층 직원 하나가 머리 왼쪽에 👍(자리에 보이는 일하는 직원이 있으면) · 배달부는 "맛있게 드세요!" 하고 현관으로 돌아감
@@ -5769,7 +4828,7 @@ function napBig(h) {
      1층 둘은 누르기 전에 질문 말풍선이 뜨면 비켜 줌(개발용 ?evt=는 보여 주기 위해 그대로). 아기 고양이·프린터는 책상 층만 — 나와 있는 층이 회의 배치가 되면 걷음
    - 움직임 줄이기·회의 모드(정적 그리기): 걷기·날기 없이 그 자리에 나타났다 사라짐(누르기는 됨) · 효과음 없음
    - 보상: 하루(새벽 4시 경계 — TINY.dayKey, 퇴근 일보·달력과 같음) 최대 5번. 그 뒤엔 와도 보상 없이 반응만(로그에 "오늘 보상은 다 받았어요").
-     결제는 간식·뽑기와 같은 길(h.spend(−n) → sv.funds · 자금 옆 +n)
+     보상은 간식·뽑기와 같은 지갑(h.give(n) · 자금 옆 +n, #197)
    - 저장 ctx.store "evt" = { v: 1, n: { 종류: 만난(누른) 횟수 }, day: "YYYY-MM-DD"(보상 센 날), got: 그날 보상 수 }. 누를 때 다시 읽고 씀(다른 창과 안 겹치게).
      모르는 종류 키는 그대로 둠(새 버전에서 만난 것) · 잘못된 값은 버림 · 모르는 새 버전(v > 1)이면 읽기만(반응만, 보상·저장 없음). 다음 이벤트 시각은 저장하지 않음(창을 열 때마다 새로)
    - 🎲 n/6(만난 종류 수): 사이드 📖 직원 도감 카드·도감 창 제목 옆
@@ -5858,18 +4917,19 @@ function eventBig(h) {
   const night = () => HABIT.isNight(ctx.now()) || (h.night() || 0) > .5;
   /* 하늘 자리(view 크기 · 건물 .sc 위치): 나올 때와 창 크기가 바뀔 때만 잼(매 프레임 레이아웃을 읽지 않게) */
   let geo = null;
-  function measure() { const S = view.querySelector(".sc"); geo = { vw: view.clientWidth, vh: view.clientHeight, l: S ? S.offsetLeft : 0, w: S ? S.offsetWidth : 0, top: S ? S.offsetTop : 120 }; }
+  let skyP = null;   // 하늘 이벤트 판(.vpin.back) — 큰 화면 첫 layout 뒤에 생김
+  function measure() { const S = view.querySelector(".sc"); geo = { vw: view.clientWidth, vh: view.clientHeight, l: S ? S.offsetLeft - view.scrollLeft : 0, w: S ? S.offsetWidth : 0, top: S ? S.offsetTop - view.scrollTop : 120 }; }   // 창 기준(하늘 이벤트는 스크롤 밖 .vpin.back 판 · #201)
   function resize() { if (E && (E.k === "balloon" || E.k === "star")) { measure(); E.bx = null; } }   // 풍선은 새 크기에서 빈 하늘을 다시 고름
-  /* 🖨️ 프린터 자리(층 x 왼쪽): 창 아래 262~304 — 🛒 커피머신(책상 층 286~322)을 샀으면 🎨 바닥 1(~195)과 커피머신 사이 200~242. 그 자리가 ✍️ AI 보드(~253) 밑이면 이 층엔 안 놓음(null) */
-  const prnX = fl => !h.coffee() ? 262 : fl.aib ? null : 200;
+  /* 🖨️ 프린터 자리(층 x 왼쪽): 창 아래 262~304 */
+  const prnX = () => 262;
   const prnOk = fl => fl.desk && prnX(fl) != null;
   function build(o) {
-    const f1 = o.FL[o.n];
-    G = { F1: f1 ? { F: f1.F, B: f1.B } : null, fl: o.FL.filter((fl, i) => i !== o.n && fl.f).map(fl => ({ F: fl.F, B: fl.B, sid: fl.f.sid, desk: !!fl.desk, aib: !!fl.aib })) };
+    const f1 = o.FL[o.n], lb = o.FL[o.n + 1];   // 사장실(2층) · 🏛️ 로비(1층, #201: 택배 상자는 회전문 앞 매트)
+    G = { F1: f1 ? { F: f1.F, B: f1.B } : null, LB: lb ? { F: lb.F, B: lb.B } : null, fl: o.FL.filter((fl, i) => i !== o.n && fl.f).map(fl => ({ F: fl.F, B: fl.B, sid: fl.f.sid, desk: !!fl.desk, aib: !!fl.aib })) };
   }
   function read() { if (!dev) s = V.load(ctx.store.get("evt", "")); }   // 다른 창이 쓴 만난 횟수(🎲 n/6)
   /* 지금 나올 수 있나(종류별) */
-  const ok = k => k === "star" ? night() && !(h.wet && h.wet()) : k === "printer" ? G.fl.some(prnOk) : k === "cat" ? G.fl.some(f => f.desk) : k === "pizza" || k === "box" ? !!G.F1 && !h.askOn() : true;
+  const ok = k => k === "star" ? night() && !(h.wet && h.wet()) : k === "printer" ? G.fl.some(prnOk) : k === "cat" ? G.fl.some(f => f.desk) : k === "pizza" ? !!G.F1 && !h.askOn() : k === "box" ? !!G.LB && !h.askOn() : true;
   const stopNow = () => h.hidden() || h.stop() || h.out() || doc.hidden;   // 나와 있어도 바로 걷음: 눈치(가림막 전환 포함)·일보 연출·일보 카드·회식·회식 카드·뽑기 돌리는 중·정전·창 숨김
   const blocked = () => stopNow() || h.busy();   // 새로 나오지 않음: 위 + 🎰 뽑기 판이 떠 있을 때
   function spawn(k, t) {
@@ -5901,7 +4961,7 @@ function eventBig(h) {
   /* ---------- 종류별 그리기: (E, d, u 나온 뒤 초, v 누른 뒤 초(−1 = 아직), lv 안 눌러서 떠나는 중 초(−1 = 아직), anim, t) → false면 끝 ---------- */
   const DRAW = {
     pizza(E, d, u, v, lv, anim, t) {
-      const B = G.F1.B, W0 = DOOR_CX, W1 = 252, WALK = 4.5, SC = 4;   // 현관문 가운데 → 사장님 책상 앞(x 220~284 · 모니터 아래, 머그 166~196 오른쪽) · 직원과 같은 4배
+      const B = G.F1.B, W0 = E_X - 70, W1 = 252, WALK = 4.5, SC = 4;   // 엘리베이터 앞(#201: 로비에서 올라옴) → 사장님 책상 앞(x 220~284 · 모니터 아래, 머그 166~196 오른쪽) · 직원과 같은 4배
       let x = W1, walk = false, gone = false, op = 1;
       if (v >= 0) { if (!anim) gone = v > 2.5; else { const k = clamp((v - 1.2) / WALK, 0, 1); x = lerp(W1, W0, k); walk = k > 0 && k < 1; gone = k >= 1; op = k > .85 ? (1 - k) / .15 : 1; } }   // 받은 뒤: 인사 → 현관으로
       else if (lv >= 0) { if (!anim) gone = true; else { const k = clamp(lv / WALK, 0, 1); x = lerp(W1, W0, k); walk = k < 1; gone = k >= 1; op = k > .85 ? (1 - k) / .15 : 1; } }   // 안 받으면 그냥 돌아감
@@ -5935,7 +4995,7 @@ function eventBig(h) {
       return true;
     },
     box(E, d, u, v, lv, anim, t) {
-      const B = G.F1.B, p = WB.pix(v >= 0 ? A.boxO : A.box, 4), L = DOOR_CX - p.w / 2, top = B - p.h + 1;   // 현관 매트 위 · 4배(나무 문 앞에서도 눈에 띄게)
+      const B = G.LB.B, p = WB.pix(v >= 0 ? A.boxO : A.box, 4), L = DOOR_CX - p.w / 2, top = B - p.h + 1;   // 로비 회전문 매트 위 · 4배(나무 문 앞에서도 눈에 띄게)
       if (lv >= 0 && (!anim || lv > .6)) return false;
       if (v >= 0 && v > (anim ? 1.9 : 2.4)) return false;
       const wob = anim && v < 0 && lv < 0 && (u % 3.2) < .45 ? (Math.floor(u * 14) % 2 ? 5 : -5) : 0, pop = anim && u < .35 ? Math.round((1 - u / .35) * 10) : 0;   // 가끔 들썩 · 나타날 때 톡 떨어짐
@@ -6048,7 +5108,7 @@ function eventBig(h) {
     const r = V.claim(s, E.k, ctx.now(), Math.random, !!dev);
     if (r.save) save();
     E.amt = r.amt; E.capped = r.capped; E.show = r.amt || (dev || s.ro ? V.pay(E.k, Math.random) : 0);   // show: 그림용(개발용이면 동전만 보여 줌)
-    if (r.amt) { h.spend(-r.amt); h.float(r.amt); h.saveNow(); }
+    if (r.amt) { h.give(r.amt); h.float(r.amt); h.saveNow(); }
     const LOG = { pizza: X("피자 배달 왔어요 · 사장님이 받았어요", "Pizza arrived · the boss signed for it"), box: X("「?」 택배 상자를 열었어요", "Opened a mystery box"), cat: X("길 잃은 아기 고양이를 쓰다듬었어요 ❤️", "Petted a lost kitten ❤️"),
       printer: X("고장 난 프린터를 고쳤어요 🔧", "Fixed the jammed printer 🔧"), balloon: X("풍선을 터뜨렸더니 동전이 떨어졌어요", "Popped a balloon · a coin fell out"), star: X("별똥별에 소원을 빌었어요 ✨", "Made a wish on a shooting star ✨") };
     h.log(V.ICON[E.k], LOG[E.k] + (r.amt ? ` · +${r.amt}` : dev ? X(" (개발용 · 저장 안 함)", " (dev · not saved)") : r.capped ? X(" · 오늘 보상은 다 받았어요", " · no more rewards today") : ""));
@@ -6074,7 +5134,7 @@ function eventBig(h) {
       }
     }
     if (!E) return;
-    const sky = E.k === "balloon" || E.k === "star", par = sky ? view : E.k === "pizza" || E.k === "box" ? G.F1 && G.F1.F : (G.fl.find(f => f.sid === E.sid) || {}).F;
+    const sky = E.k === "balloon" || E.k === "star", par = sky ? (skyP || (skyP = view.parentNode.querySelector(":scope>.vpin.back")) || view) : E.k === "pizza" ? G.F1 && G.F1.F : E.k === "box" ? G.LB && G.LB.F : (G.fl.find(f => f.sid === E.sid) || {}).F;
     if (!par) return end();   // 그 층이 사라짐(직원 퇴근 등)
     if (!E.dom || E.dom.par !== par) { unmk(E); E.dom = mk(par, sky); }
     if (E.dom.lang !== ctx.lang) { E.dom.lang = ctx.lang; E.dom.hit.title = V.ICON[E.k] + " " + nm(E.k) + X(" · 눌러 보세요", " · click me"); E.dom.hit.setAttribute("aria-label", E.dom.hit.title); }   // 언어가 바뀌면 다시
@@ -6086,7 +5146,7 @@ function eventBig(h) {
 
 /* ================= 📔 목격 일지 (SPOT: 목록·저장 형식 공용 · 큰 화면 spotBig만 — 미니 보기는 세지 않음. 본체·각 묶음에는 h.spot(id) 한 줄씩, jhkwim/waitscape#112) =================
    깨알 디테일 장면을 큰 화면에서 "처음 본 순간" 도장. 본 것 = 이름·조건·날짜, 못 본 것 = ❔ + 힌트(📖 직원 도감 창 「📔 목격 일지」 칸 · 사이드 도감 카드·창 제목 옆 📔n/29).
-   - 처음 볼 때 토스트 "📔 새 목격!" + 💰 +5(간식·뽑기·이벤트와 같은 길 h.spend(−5) · 자금 옆 +5) + 로그 한 줄
+   - 처음 볼 때 토스트 "📔 새 목격!" + 💰 +5(간식·뽑기·이벤트와 같은 지갑 h.give(5) · 자금 옆 +5) + 로그 한 줄
    - 세는 곳: 장면을 그리는 바로 그 자리에서 h.spot(id)(이미 본 것은 Set 확인 한 번으로 끝 — 프레임마다 불러도 됨)
    - 안 셈: 🙈 눈치 모드 · 숨김(NX) · 탭이 안 보일 때 · 미니 보기(spotBig이 없음)
    - 저장 ctx.store "spot" = { v: 1, s: { id: 처음 본 시각(ms) } }. 볼 때 다시 읽고 씀(다른 창과 안 겹치게) · 모르는 id는 그대로 둠(새 버전에서 본 것) · 잘못된 값은 버림 · 모르는 새 버전(v > 1)이면 읽기만
@@ -6105,7 +5165,7 @@ const SPOT = (() => {
     ...NAP.MENUS.map(m => L("rest", "lunch-" + m.id, { bento: "🍱", ramen: "🍜", onigiri: "🍙", sandwich: "🥪" }[m.id] || "🍽️", [m.n[0], m.n[1][0].toUpperCase() + m.n[1].slice(1)], ["낮 12시, 쉬는 직원의 점심 메뉴", "Lunch at noon for idle staff"], ["점심시간, 오늘 메뉴는?", "Lunchtime — what's on the menu?"])),
     L("wx", "wx-clear", "☀️", ["맑음", "Clear"], ["건물 밖 날씨 — 맑은 날", "Weather outside: clear"], ["화창한 날", "A sunny day"]),
     L("wx", "wx-cloudy", "☁️", ["구름", "Cloudy"], ["건물 밖 날씨 — 흐린 날", "Weather outside: cloudy"], ["해가 숨은 날", "A day the sun hides"]),
-    L("wx", "wx-rain", "🌧️", ["비", "Rain"], ["비 오는 날엔 1층 우산 꽂이가 붐벼요", "Rainy days fill the umbrella stand"], ["우산이 필요한 날", "A day you need an umbrella"]),
+    L("wx", "wx-rain", "🌧️", ["비", "Rain"], ["비 오는 날엔 로비 우산 꽂이가 붐벼요", "Rainy days fill the lobby umbrella stand"], ["우산이 필요한 날", "A day you need an umbrella"]),
     L("wx", "wx-snow", "❄️", ["눈", "Snow"], ["눈 오는 날엔 옥상에 눈이 쌓여요", "Snow piles on the roof"], ["겨울, 옥상이 하얘지는 날", "Winter, when the roof turns white"]),
     L("wx", "wx-fog", "🌫️", ["안개", "Fog"], ["어느 아침 창밖이 뿌옇게", "A misty morning"], ["이른 아침에 창밖을 보면…", "Look outside early in the morning…"]),
     L("power", "out", "🕯️", ["정전", "Blackout"], ["5시간 한도를 다 쓰면 촛불과 손전등", "5-hour limit used up: candles and flashlights"], ["전기를 너무 많이 쓰면…", "Use too much power…"]),
@@ -6122,7 +5182,7 @@ const SPOT = (() => {
     L("staff", "yawn", "🥱", ["월요일 하품", "Monday yawn"], ["월요일 출근 뒤 10분 동안 하암~", "Yawns for 10 min after clocking in on Monday"], ["한 주의 시작, 아침에…", "Start of the week, in the morning…"], 1),
     L("staff", "aloha", "🌺", ["금요일 셔츠", "Friday shirt"], ["금요일 17시부터 하와이안 셔츠에 꽃", "Hawaiian shirts from Friday 5 pm"], ["불금 저녁에…", "On a Friday evening…"]),
     L("bldg", "pigeon", "🐦", ["창틀 비둘기", "Window pigeon"], ["낮에 가끔 창틀에 비둘기가 앉아요", "A pigeon sometimes sits on a sill by day"], ["낮에 창밖을 잘 보면…", "Watch the windows during the day…"]),
-    L("bldg", "cat", "🔦", ["경비 고양이", "Night guard cat"], ["밤 10시~새벽 6시, 1층을 순찰해요", "Patrols 1F from 10 pm to 6 am"], ["늦은 밤 1층에…", "Late at night on 1F…"]),
+    L("bldg", "cat", "🔦", ["경비 고양이", "Night guard cat"], ["밤 10시~새벽 6시, 사장실을 순찰해요", "Patrols the office from 10 pm to 6 am"], ["늦은 밤 사장실에…", "Late at night in the office…"]),
     L("bldg", "cake", "🎂", ["기념일 케이크", "Anniversary cake"], ["설치한 날이 돌아오면 사장님 책상에 케이크", "A cake on the boss's desk on your install anniversary"], ["1년 뒤 그날…", "That day, a year later…"])];
   const BY = {}; LIST.forEach(x => (BY[x.id] = x));
   const DEVQ = ["tiny", "nap", "wx", "evt", "gacha", "treat", "dinner", "season"];
@@ -6157,7 +5217,7 @@ function spotBig(h) {
     lastSync = t; sync(); if (got.has(id) || s.ro) return;   // 다른 창이 먼저 봄 · 그새 새 버전이 씀
     s.s[id] = t; got.add(id);
     try { ctx.store.set("spot", V.dump(s)); } catch {}
-    h.spend(-V.PAY); h.saveNow(); h.float(V.PAY);   // 도장과 자금을 같이 저장(이벤트 보상과 같은 길)
+    h.give(V.PAY); h.saveNow(); h.float(V.PAY);   // 도장과 자금을 같이 저장(이벤트 보상과 같은 길)
     const it = V.BY[id], n = V.count(s);
     h.log("📔", X(`새 목격: ${it.e} ${it.n[0]} · +${V.PAY} (${n}/${V.LIST.length})`, `New sighting: ${it.e} ${it.n[1]} · +${V.PAY} (${n}/${V.LIST.length})`));
     q.push({ id, n });
@@ -6188,6 +5248,19 @@ function spotBig(h) {
   return { see, frame, dexHtml, n, total, reload: sync };
 }
 
+/* 📌 미니 보기 2(#204): 작은 창(앱 위젯·PiP)에 큰 화면 건물의 한 층을 창 높이에 꼭 맞게(0.8배) 비추는 보기 전용 창.
+   위 TOP 줄은 전력·작업 수 자리(2단계). 창은 420×130 고정(#224 — 앱 위젯은 크기 조절 없음) · 층의 나머지는 가로로 넘겨 보고 엘리베이터는 창 오른쪽에 고정(층마다 문 + 칸 위치 표시).
+   저장·자금·소리는 건드리지 않음(메인 창이 주인) — 쓰기는 버리고 메인끼리 주고받는 신호(drOpen)는 안 읽음.
+   옛 미니 보기(282×162 전용 그림 mountLobby·*Mini 모듈)를 대신함 — 기능을 큰 화면에만 만들면 미니에도 나옴 */
+const MINI2 = {
+  K: 112 / 140, W: 420, H: 130, TOP: 18, HOLD: 10, SUB: 12, FULL: 866, SHAFT: 674, SHAFT_W: 110,   // K: 한 층(140)이 창 높이(H − TOP 줄)에 꼭 맞게(#224: 1.16배 606×180은 너무 큼)
+  ctx(c) {
+    const st = c.store, hide = new Set(["drOpen", "gaOpen"]);
+    return Object.create(c, { store: { value: { get: (k, d) => hide.has(k) ? d : st.get(k, d), set: () => {} } } });
+  },
+  focusX: (fi, n) => fi === n ? 20 : fi === n + 1 ? 0 : 300,   // 사장님 책상 · 로비 처음부터(이름표·회전문) · 직원 책상 왼쪽
+};
+
 C.registerMode({
   id: "studio",
   /* 🙈 눈치 화면 구석 고양이(코어가 다른 모드에서도 빌려 씀): 앉아서 조는 고양이 · 눈 뜨고 팔 든 고양이(쉿), 2배 */
@@ -6196,8 +5269,10 @@ C.registerMode({
     done: s => [bigOf(s) ? `🎉 ${s.project} 큰 일 완료!` : `✅ ${s.project} 완료`, s.source === "mcp" && s.prompt ? `✍️ ${C.provider(C.state, s).name}: ${s.prompt}` : s.prompt || ""],   // AI가 쓴 제목은 출처를 붙여서
     title: ({ calling, working, total }) => calling ? `(${calling}) ❓ 사장님, 질문 있어요` : working ? `🏢 ${working}명 일하는 중` : "🏢 스튜디오",
   },
-  mount(root, ctx) {
-    if (!ctx.isMain) return mountLobby(root, ctx);   // 작은 창(앱 위젯·PiP) = 미니 보기
+  mount(root, ctx0) {
+    const mini = !ctx0.isMain;   // 작은 창(앱 위젯·PiP) = 📌 미니 보기(#204: 큰 화면 건물을 한 층씩)
+    const ctx = mini ? MINI2.ctx(ctx0) : ctx0;   // 📌 미니 보기 2: 보기 전용(#204)
+    let m2h = null, m2s = null;   // 📌 미니 보기 2 위 줄 · 아래 소식 줄
     const doc = ctx.doc, win = ctx.win, $ = s => root.querySelector(s);
     const X = (ko, en) => ctx.lang === "en" ? en : ko;
     const aName = id => NAME[id][ctx.lang === "en" ? 1 : 0];
@@ -6209,15 +5284,17 @@ C.registerMode({
     const canTerm = typeof ctx.api.openTerminal === "function";
 
     /* ---------- 저장 (ctx.store) ---------- */
-    const DEF = () => ({ funds: 0, earned: 0, dones: {}, dex: {}, shop: {}, rep: {}, tok: { avg: 0, n: 0 }, paid: {}, day: { d: ymd(), earned: 0 }, paceSecs: 0, combo: 0 });
     const readJson = (k, d) => { try { const j = JSON.parse(ctx.store.get(k, "") || "null"); return j && typeof j === "object" ? j : d; } catch { return d; } };
-    const sv = Object.assign(DEF(), readJson("save", {}));
+    const sv = SAVE.load(ctx.store.get("save", "") || "");   // 💾 위 SAVE 블록(#197 안전망)
     const cfgJ = readJson("cfg", null);   // rv: 👔 동물 목록 버전(2 = 새 캐릭터 4종 이후) — 그 전 저장이면 새 캐릭터를 켠 것으로(HIRE.normCfg)
     const cfg = HIRE.normCfg(Object.assign({ animals: SP.slice(), fixed: null, sound: true, frags: true, weather: false, hideText: false, rv: cfgJ ? 0 : 2 }, cfgJ || {}));   // hideText: 🤫 프로젝트·작업 문구 숨김(미니 보기도 같은 cfg)
     if (!cfg.animals.some(a => SP.includes(a))) cfg.animals = SP.slice();
+    if (mini) cfg.sound = false;   // 📌 소리는 메인 창만
     let dirty = false;
     const saveSoon = () => { dirty = true; };
-    const flush = () => { if (!dirty) return; dirty = false; try { ctx.store.set("save", JSON.stringify(sv)); } catch {} };
+    const wallet = SAVE.wallet(sv, saveSoon);   // 💰 자금은 이 지갑으로만 바꾼다(#197)
+    const flush = () => { if (!dirty || sv.ro) return; dirty = false; try { ctx.store.set("save", JSON.stringify(sv)); } catch {} };
+    const maxF = () => { const v = Math.round(+cfg.floors); return v >= FLOORS_MIN && v <= FLOORS_MAX ? v : MAXF; };   // 🏢 보이는 직원 층 수
     const saveCfg = () => { try { ctx.store.set("cfg", JSON.stringify(cfg)); } catch {} };
     if (sv.day.d !== ymd()) sv.day = { d: ymd(), earned: 0 };
 
@@ -6247,6 +5324,11 @@ C.registerMode({
     let lastState = null, firstSync = true, visitor = null;
     const prevRaw = new Map(), logs = [], actors = new Map();
     const pushLog = (icon, text) => { const t = ctx.now(); logs.unshift({ t, icon, text }); if (logs.length > 30) logs.pop(); };
+    if (sv.refund != null) {   // 🛒 사장실 상점 환불(#197, 한 번): 기록을 바로 저장
+      saveSoon();
+      /* 첫 출근 로그들에 밀리지 않게 조금 뒤 맨 위에 + 자금 옆 +숫자 */
+      if (sv.refund > 0) ctx.after(3000, () => { pushLog("💰", X(`상점이 🎨 꾸미기로 합쳐져 산 값 +${sv.refund.toLocaleString("en-US")} 환불`, `Shop merged into 🎨 Decorate · refunded +${sv.refund.toLocaleString("en-US")}`)); dcB.float(sv.refund); });
+    }
     const stateAge = () => Math.max(0, ctx.now() - (lastState ? lastState.now : ctx.now()));
 
     /* ---------- 액터 ---------- */
@@ -6261,7 +5343,7 @@ C.registerMode({
     }
     function setP(a, p) {
       const o = Object.assign({ prov: a.opt.prov, shiny: a.opt.shiny, baby: a.opt.baby, boss: a.opt.boss }, p, TINY.fri && !a.opt.boss ? { aloha: 1 } : null);   // 🌺 금요일 오후 셔츠
-      if (HABIT.night && a.ch.id === "owl" && o.eyes !== "c") o.eyes = "w";   // 🦉 밤엔 눈 크게(#85)
+      if (HABIT.night && a.ch.id === "owl" && (o.eyes === "o" || o.eyes == null)) o.eyes = "w";   // 🦉 밤엔 눈 크게(#85)
       const gw = !a.opt.boss && gaB.wearSid(a.sid || a.psid); if (gw) { if (gw.ac) o.ac = gw.ac; if (gw.af) o.af = gw.af; }   // 🎰 착용 액세서리(#86, 아기는 부모 것)
       const k = JSON.stringify(o);
       if (a.pose !== k) { a.pose = k; const s = sprite(doc, a.ch, o, a.scale); a.img.src = s.url; a.img.style.width = s.w + "px"; a.img.style.height = s.h + "px"; a.w = s.w; a.h = s.h; a.sp = s; }
@@ -6307,11 +5389,12 @@ C.registerMode({
        차: idle → move(가장 가까운 같은 방향 정류장, 없으면 반대 방향 끝 호출로 = 엘리베이터 SCAN) → open → hold(내리고 타기) → close → …
        문은 그 층에 기다리는 사람이 자리에 도착한 다음에 열린다. 목적지: goal home = 자기 층, boss·out = 1층 */
     const car = { row: 0, st: "idle", t: 0, door: 0, owner: null, dir: 0, exitAt: 0 };
-    let nSess = 1;      // 사람이 있는 층 수 (1층 사장실은 인덱스 nSess)
+    let nSess = 1;      // 사람이 있는 층 수 (2층 사장실은 인덱스 nSess · 1층 로비는 nSess + 1, #201)
     const homeIdx = a => { const i = floorIdx.get(a.sid); return i == null ? 0 : i; };
-    const destOf = a => a.goal === "home" ? homeIdx(a) : nSess;
-    const fromOf = a => a.loc === "boss" ? nSess : homeIdx(a);
-    const liftX = (fi, k) => (fi === nSess ? LIFT_1F : model.floors[fi] && model.floors[fi].layout === "meet" ? LIFT_MEET : LIFT_STAFF) - k * LIFT_GAP;
+    const hqRow = a => a.hq.p === ":boss" ? nSess : nSess + 1;
+    const destOf = a => a.goal === "home" ? (a.hq && a.hq.ph === "go" ? hqRow(a) : homeIdx(a)) : a.goal === "out" ? nSess + 1 : nSess;   // 🏛️ 퇴근 = 1층 로비(#201)
+    const fromOf = a => a.loc === "boss" ? nSess : a.loc === "lobby" ? nSess + 1 : homeIdx(a);
+    const liftX = (fi, k) => (fi >= nSess ? LIFT_1F : model.floors[fi] && model.floors[fi].layout === "meet" ? LIFT_MEET : LIFT_STAFF) - k * LIFT_GAP;
     const fastLift = () => !!NX.mode;   // 눈치 모드 연출은 빠르게(퇴장 1~2초 안에)
     /* 엘리베이터까지 걷기: 기다리는 자리(줄 순서 a.qk) → 차가 서서 문이 열리면 E_X로 */
     function liftWalk(a, fi, d) {
@@ -6364,7 +5447,7 @@ C.registerMode({
           car.t += dt; car.door = 1;
           /* 내리기: 한 명씩(.2초 간격) */
           const off = riders.filter(a => destOf(a) === row);
-          if (off.length && car.t >= car.exitAt) { const a = off[0]; a.loc = row === nSess ? "boss" : "home"; a.x = E_X; a.moving = false; a.flip = true; a.lift = null; car.exitAt = car.t + (fast ? .14 : .25); }
+          if (off.length && car.t >= car.exitAt) { const a = off[0]; a.loc = row === nSess ? "boss" : row === nSess + 1 ? "lobby" : "home"; a.x = E_X; a.moving = false; a.flip = true; a.lift = null; car.exitAt = car.t + (fast ? .14 : .25); }
           /* 타기: 이 층에서 기다리는 사람 중 차와 같은 방향(빈 차면 누구든) */
           const left = riders.filter(a => destOf(a) !== row);
           const dir = left.length ? Math.sign(destOf(left[0]) - row) : 0;
@@ -6398,6 +5481,7 @@ C.registerMode({
         <button class="tbtn" data-act="dr-go" type="button" hidden></button>
         <button class="tbtn" data-act="dr-card" type="button" hidden></button>
         <button class="tbtn" data-act="decor" type="button"></button>
+        <button class="tbtn" data-act="zoom1" type="button"></button>
         <button class="tbtn" data-act="sound" type="button"></button>
         <button class="tbtn" data-act="quiet" type="button"></button>
         <button class="tbtn" data-act="dex" type="button"></button>
@@ -6412,49 +5496,59 @@ C.registerMode({
     </div>`;
     const app = $(".stu"), hud = $(".hud"), view = $(".view"), sc = $(".sc"), bld = $(".bld"), side = $(".side"), dexEl = $(".dex");
     hud.appendChild(ctx.switcher);
-    mkEl("div", "sun", view); mkEl("div", "hill", view, { left: "-40px", width: "420px", height: "90px" }); mkEl("div", "hill", view, { right: "-60px", width: "520px", height: "120px", background: "" }); mkEl("div", "ground", view);
-    [["🕊️", 40, 0], ["🕊️", 70, -20], ["🕊️", 25, -35]].forEach(([e, t, d], i) => mkEl("div", "bird", view, { top: t + "px", animationDelay: d + "s", animationDuration: 55 + i * 12 + "s" }, e));
-    [[8, 60, 70], [34, 150, 56], [18, 250, 80], [12, 420, 64], [46, 330, 48]].forEach(([t, l, w], i) => mkEl("div", "cloud", view, { top: t * 3 + "px", left: l * 2 + "px", width: w + "px", animationDelay: -i * 30 + "s", animationDuration: 90 + i * 35 + "s" }));
+    if (mini) {   // 📌 미니 보기 2: 건물만(HUD·패널 없음) · 독립 창이면 창 크기를 기본 폭으로
+      app.classList.add("mini2"); doc.documentElement.classList.add("stu-lobby");
+      m2h = mkEl("div", "m2h", app, null, '<span>⚡</span><div class="g"><i class="seg"></i><u></u></div><b class="pv"></b><span class="dots"></span><b class="wk"></b><b class="ak" hidden></b><span class="sp"></span>'
+        + `<button type="button" data-act="quiet"></button>` + (ctx.api.showMain ? `<button type="button" data-act="m2big" aria-label="${X("크게 보기", "Full window")}">⤢</button>` : win.top === win ? `<button type="button" data-act="m2close" aria-label="${X("닫기", "Close")}">✕</button>` : ""));
+      m2s = mkEl("div", "m2s", app); m2s.hidden = true; m2s.setAttribute("role", "status");   // 📌 아래 소식 줄(#239)
+      if (win.top === win) try { if (Math.abs(win.innerWidth - MINI2.W) > 2 || Math.abs(win.innerHeight - MINI2.H) > 2) win.resizeTo(MINI2.W + (win.outerWidth - win.innerWidth), MINI2.H + (win.outerHeight - win.innerHeight)); } catch {}
+    }
+    const vbg = mkEl("div", "vbg", view);   // 하늘·언덕·땅 층: 가로는 창에 붙고(구름이 가로 스크롤을 늘리지 않게) 세로는 건물 높이만큼(땅이 건물 바닥에) — vbgFit
+    mkEl("div", "sun", vbg); mkEl("div", "hill", vbg, { left: "-40px", width: "420px", height: "90px" }); mkEl("div", "hill", vbg, { right: "-60px", width: "520px", height: "120px", background: "" }); mkEl("div", "ground", vbg);
+    [["🕊️", 40, 0], ["🕊️", 70, -20], ["🕊️", 25, -35]].forEach(([e, t, d], i) => mkEl("div", "bird", vbg, { top: t + "px", animationDelay: d + "s", animationDuration: 55 + i * 12 + "s" }, e));
+    [[8, 60, 70], [34, 150, 56], [18, 250, 80], [12, 420, 64], [46, 330, 48]].forEach(([t, l, w], i) => mkEl("div", "cloud", vbg, { top: t * 3 + "px", left: l * 2 + "px", width: w + "px", animationDelay: -i * 30 + "s", animationDuration: 90 + i * 35 + "s" }));
     view.insertBefore(sc, null);
     const pwB = powerBig({ spot: id => spB.see(id), doc, win, mkEl, sty, txt, html, X, view, hud, cfg: () => cfg, wear: sid => gaB.wearSid(sid) });   // 전력·날씨
-    const pkB = pokeBig({ ctx, doc, win, mkEl, sty, html, X, view, main: $(".main"), cfg, car, actors, setP, canTerm, clockT, model: () => model, bossAct: () => bossAct, owned: id => owned(id), noPlant: f => dcB.noPlant(f),   // 👆 클릭 반응 (🎨 바닥 2에 소품이 있으면 화분 자리를 비킴)
+    const pkB = pokeBig({ ctx, doc, win, mkEl, sty, html, X, view, main: $(".main"), cfg, car, actors, setP, canTerm, clockT, model: () => model, bossAct: () => bossAct, noPlant: f => dcB.noPlant(f),   // 👆 클릭 반응 (🎨 바닥 2에 소품이 있으면 화분 자리를 비킴)
       vendEl: i => pwB.vendEl(i), vOff: () => pwB.vOff(), scale: () => scaleK, anim: () => animOn(), askb: () => askb, kick: () => { if (!animOn()) staticDraw(); }, hud: () => renderHud(),
       resetIn: () => { const l = C.limits(ctx.state, ctx.now()).five; return l && l.reset ? Math.max(0, l.reset - ctx.now()) : null; } });
     const drB = dayrepBig({ ctx, doc, win, mkEl, sty, txt, html, X, view, cfg, saveCfg, clockT, actors, mkActor, setP, put, bubble, tagOn, dropActor, animalOf,   // 📋 퇴근 일보
       box: (...a) => box(...a), parentFor: (...a) => parentFor(...a), model: () => model, n: () => nSess, bossAct: () => bossAct, floorOf: sid => floorIdx.get(sid),
       provName: id => C.provider(ctx.state, { provider: id }).name, anim: () => animOn(), kick: () => { if (!animOn()) staticDraw(); }, hud: () => renderHud(), dinner: c => trB.cardBtn(c) });   // 🍖 카드 아래 회식 버튼
     const dcB = decorBig({ ctx, doc, win, mkEl, sty, txt, html, X, app, main: $(".main"), actors, aName, clockT, model: () => model, n: () => nSess,   // 🎨 층 꾸미기
-      lv: () => lvOf(), funds: () => sv.funds, spend: v => { sv.funds -= v; saveSoon(); }, saveNow: () => { dirty = true; flush(); }, log: pushLog, hideText: () => !!cfg.hideText,
+      lv: () => lvOf(), funds: wallet.funds, ro: wallet.ro, can: wallet.can, pay: wallet.pay, give: wallet.give, saveNow: () => { dirty = true; flush(); }, log: pushLog, hideText: () => !!cfg.hideText, anim: () => animOn(),
       money: () => HUDQ.money, kick: () => { if (!animOn()) staticDraw(); }, hud: () => renderHud(), layout: () => layout(), rebuild: () => { buildSig = ""; sync(); }, treats: fs => trB.row(fs), ga: () => gaB });   // 🍩 층을 고르면 간식 줄
-    const gaB = gachaBig({ ctx, doc, mkEl, sty, txt, html, X, app, clockT, hire, model: () => model, aName, josa: (w, a, b) => { const c = String(w).charCodeAt(String(w).length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? a : b; },   // 🎰 1층 뽑기 기계(#86)
-      funds: () => sv.funds, spend: v => { sv.funds -= v; saveSoon(); }, saveNow: () => { dirty = true; flush(); }, float: v => dcB.float(v), log: pushLog, hud: () => renderHud(), tray: () => dcB.tray(),
+    const gaB = gachaBig({ hideText: () => !!cfg.hideText, n: () => nSess, ctx, doc, mkEl, sty, txt, html, X, app, clockT, hire, model: () => model, aName, josa: (w, a, b) => { const c = String(w).charCodeAt(String(w).length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? a : b; },   // 🎰 1층 뽑기 기계(#86)
+      funds: wallet.funds, ro: wallet.ro, can: wallet.can, pay: wallet.pay, give: wallet.give, saveNow: () => { dirty = true; flush(); }, float: v => dcB.float(v), log: pushLog, hud: () => renderHud(), tray: () => dcB.tray(),
       kick: () => { if (!animOn()) staticDraw(); }, anim: () => animOn(), hidden: () => !!(NX.hidden || NX.mode), dr: () => drB.active() || trB.active(), setP,
-      snd: (n, at) => { if (soundOk()) ctx.after(Math.round(at * 1000), () => { if (soundOk()) PK.play(ctx.audio(), n); }); }, openDex: () => dcB.gdex(), openDecor: () => dcB.set(true) });
+      snd: (n, at) => { if (soundOk()) ctx.after(Math.round(at * 1000), () => { if (soundOk()) PK.play(ctx.audio(), n); }); }, openDex: () => dcB.gdex(), openDecor: () => dcB.set(true),
+      toMain: mini ? () => { try { ctx0.store.set("gaOpen", String(Date.now())); } catch {} if (ctx.api.showMain) ctx.api.showMain(); } : null });   /* 브라우저 PiP는 신호만 — 옆 큰 탭이 엶 */   // 📌 미니 보기: 뽑기 기계 → 큰 창에서 뽑기 판(#240)
     const hbB = habitBig({ ctx, mkEl, sty, txt, X, setP, hidden: () => !!(NX.hidden || NX.mode), pwPh: () => pwB.phase(),
       aiSt: (fl, f, tc, anim) => !!fl.aib && WB.aiStretch(aiT.get(f.sid), tc, !anim) });   // 🐾 새 직원 버릇(#85)
     const tnB = tinyBig({ spot: id => spB.see(id), ctx, doc, mkEl, sty, html, X, clockT, kick: () => { if (!animOn()) staticDraw(); }, floors: () => model.floors, hidden: () => !!(NX.hidden || NX.mode), askOn: () => !!askb && askb.style.display !== "none", actors, dr: () => drB.active(), setP, put, txt, view, wk: () => pwB.wk(), night: () => pwB.night(), out: () => pwB.out(), door: () => car.door, boss: () => bossAct, cof: () => pkB.bossCof(), pkBub: () => pkB.bossBub() });   // ☕ 깨알 디테일: 빈 잔 · 연속 출근 달력 · 야간 경비 고양이 · 🗂️ 책상 묶음(서류·겉옷·깃발·로봇 배터리)
+    const lfB = lifeBig({ ctx, mkEl, sty, hidden: () => !!(NX.hidden || NX.mode || (ctx.nunchi && ctx.nunchi.on)), dr: () => drB.active(), night: () => pwB.night(), out: () => pwB.out(), wet: () => pwB.wet() });   // 🌱 공간의 생활감: 거미·무당벌레·나방·화분 살랑·달팽이·창밖
+    const plB = palsBig({ ctx, mkEl, sty, txt, X, setP, put, clockT, actors, floors: () => model.floors, FL: () => FL, hidden: () => !!(NX.hidden || NX.mode), busy: () => drB.active() || trB.active() || ["out", "reset"].includes(pwB.phase()) });   // 🤝 직원끼리: 층 너머 하이파이브 · 🍪 간식 내려보내기 · 하품 전염
     const trB = treatBig({ bossAct: () => bossAct, ctx, doc, mkEl, sty, txt, html, X, view, clockT, actors, setP, put, bubble, tagOn, dropActor, mkActor, animalOf, aName, model: () => model, parentFor: (...a) => parentFor(...a),   // 🍩 간식 · 🍖 회식 · 📷 회식 사진
-      funds: () => sv.funds, spend: v => { sv.funds -= v; saveSoon(); }, saveNow: () => { dirty = true; flush(); }, float: v => dcB.float(v), log: pushLog, tray: () => dcB.tray(),
+      funds: wallet.funds, ro: wallet.ro, can: wallet.can, pay: wallet.pay, give: wallet.give, saveNow: () => { dirty = true; flush(); }, float: v => dcB.float(v), log: pushLog, tray: () => dcB.tray(),
       nx: () => !!(NX.hidden || NX.mode || (ctx.nunchi && ctx.nunchi.on)), drActive: () => drB.active(), drClose: () => drB.close(), drCard: () => drB.card(),
       anim: () => animOn(), still: () => !!(rm.matches || ctx.settings.quiet), kick: () => { if (!animOn()) staticDraw(); }, layout: () => layout() });
     const napB = napBig({ spot: id => spB.see(id), ctx, mkEl, sty, txt, X, setP, hidden: () => !!(NX.hidden || NX.mode || (ctx.nunchi && ctx.nunchi.on)), dark: () => { const p = pwB.phase(); return p === "out" || p === "reset"; },   // 😴 졸음 · 🍱 점심(#106)
       aiSt: (fl, f, tc, anim) => !!fl.aib && WB.aiStretch(aiT.get(f.sid), tc, !anim), snack: (sid, i) => trB.onDesk(sid, i) });
     const evB = eventBig({ ctx, doc, mkEl, sty, txt, html, X, view, clockT, actors, model: () => model, scale: () => scaleK, anim: () => animOn(), hidden: () => !!(NX.hidden || NX.mode || (ctx.nunchi && ctx.nunchi.on)),   // 🎲 랜덤 이벤트(#100)
-      stop: () => drB.active() || drB.open() || trB.active() || trB.cardOn() || gaB.spinning(), busy: () => gaB.busy(), coffee: () => owned("coffee"), out: () => pwB.out(), night: () => pwB.night(), wet: () => pwB.wet(), askOn: () => !!askb && askb.style.display !== "none", boss: () => bossAct, ring: () => NX.ring(clockT()),
-      spend: v => { sv.funds -= v; saveSoon(); }, saveNow: () => { dirty = true; flush(); }, float: v => dcB.float(v), log: pushLog, hud: () => renderHud(), kick: () => { if (!animOn()) staticDraw(); },
+      stop: () => drB.active() || drB.open() || trB.active() || trB.cardOn() || gaB.spinning(), busy: () => gaB.busy(), out: () => pwB.out(), night: () => pwB.night(), wet: () => pwB.wet(), askOn: () => !!askb && askb.style.display !== "none", boss: () => bossAct, ring: () => NX.ring(clockT()),
+      can: wallet.can, pay: wallet.pay, give: wallet.give, saveNow: () => { dirty = true; flush(); }, float: v => dcB.float(v), log: pushLog, hud: () => renderHud(), kick: () => { if (!animOn()) staticDraw(); },
       snd: (n, at) => { if (soundOk()) ctx.after(Math.round(at * 1000), () => { if (soundOk()) PK.play(ctx.audio(), n); }); } });
     const spB = spotBig({ ctx, doc, mkEl, sty, html, X, main: $(".main"), clockT, hidden: () => !!(NX.hidden || NX.mode || (ctx.nunchi && ctx.nunchi.on)),   // 📔 목격 일지(#112)
-      spend: v => { sv.funds -= v; saveSoon(); }, saveNow: () => { dirty = true; flush(); }, float: v => dcB.float(v), log: pushLog, hud: () => renderHud(), anim: () => animOn(),
+      can: wallet.can, pay: wallet.pay, give: wallet.give, saveNow: () => { dirty = true; flush(); }, float: v => dcB.float(v), log: pushLog, hud: () => renderHud(), anim: () => animOn(),
       redex: () => { if (dexEl && dexEl.classList.contains("on")) renderDex(); } });
     const pwWins = [];
 
-    let FL = [], FT = [], FH = [], BASE = [], carEl, dl, dr, lamp, banner, plusEl, quickEl, confs = [], askb, tkHead, bossFl, moreEl, scaleK = 1, sceneH = 0, buildSig = "";
+    let shaftEl = null, hallDoors = [], hallRow = null, FL = [], FT = [], FH = [], BASE = [], carEl, dl, dr, lamp, banner, plusEl, quickEl, confs = [], askb, tkHead, bossFl, moreEl, scaleK = 1, sceneH = 0, buildSig = "";
     const OY = 6;
     const box = (p, x, y, w, h, bg, o) => mkEl("div", "b", p, Object.assign({ left: x + "px", top: y + "px", width: w + "px", height: h + "px", background: bg, zIndex: 2 }, o || {}));
     const bx = (p, x, y, w, h, bg, bd, z) => box(p, x, y, w, h, bg, { border: "3px solid " + (bd || "#4a3560"), zIndex: z || 1 });
     const emo = (p, x, y, size, e, z) => mkEl("div", "b", p, { left: x + "px", top: y + "px", fontSize: size + "px", zIndex: z || 10, lineHeight: 1 }, e);
     const win_ = (f, x, y, w, h) => { const el = bx(f, x, y, w, h, "#9fdcff", "#4a3560", 2); box(f, x + w / 2 + 1, y, 3, h, "#4a3560", { zIndex: 3 }); pwWins.push({ f, x, y, w, h, el, gl: box(f, x + 8, y + 8, 16, 8, "#fff", { zIndex: 3 }) }); return el; };
-    const owned = id => !!sv.shop[id];
 
     function deskFront(f, B, cx, who) {
       const chx = cx - 35, r = { chx, B };
@@ -6480,40 +5574,37 @@ C.registerMode({
       else { Object.assign(r, { el: bx(F, 24, 30, 70, 92, "#9aa0b8"), x: 24, y: 30, w: 76, h: 98 }); for (let k = 0; k < 3; k++) emo(F, 32, 34 + k * 28, 20, "📚📚📖", 2); }
       return r;
     }
-    function decorFloor(F, B, boss, meet) {
-      /* 화분·벽시계는 👆 POKE가 도트로 그림(상점 화분 = 큰 화분 · 상점 벽시계 = 금테 시계) */
-      /* 1층 액자·커피머신은 🙈 현관문(DOOR_X) 자리를 비켜 창 아래쪽에 */
-      if (owned("frame")) emo(F, boss ? 292 : 300, boss ? 44 : 40, 30, "🖼️", 3);
-      if (owned("coffee") && !meet) { if (boss) { bx(F, 392, B - 46, 30, 46, "#4a4a62", "#2e2040", 5); box(F, 398, B - 40, 18, 10, "#16213a", { zIndex: 6 }); box(F, 402, B - 24, 10, 10, "#ff6b6b", { zIndex: 6 }); emo(F, 396, B - 70, 18, "☕", 6); } else { bx(F, 286, B - 46, 30, 46, "#4a4a62", "#2e2040", 5); box(F, 292, B - 40, 18, 10, "#16213a", { zIndex: 6 }); box(F, 296, B - 24, 10, 10, "#ff6b6b", { zIndex: 6 }); emo(F, 290, B - 70, 18, "☕", 6); } }
-      if (boss) {
-        if (owned("plush")) emo(F, 40, B - 54, 26, "🧸", 11);
-        if (owned("neon")) mkEl("div", "b nsign", F, { left: "136px", top: "46px", zIndex: 3 }, "OPEN");
-        if (owned("trophy")) emo(F, 138, B - 58, 28, "🏆", 11);
-      }
-    }
     /* 엘리베이터 호출 버튼 ▲▼: 그 층에서 기다리는 사람이 있으면 가는 방향이 켜짐 */
     function hallBuild(F, B) { const e = mkEl("div", "b hall", F, { left: "658px", top: (B - 78) + "px" }); return { e, u: mkEl("i", "u", e), d: mkEl("i", "d", e) }; }
     /* 🙈 1층 현관문: 나무 문(왼쪽 경첩으로 열림) · 문 밖 하늘·잔디·구름·덤불 · 문 위 종 · 매트. 누르면 종만 딸랑 */
+    /* 🌀 1층 로비 회전문(#201, 후보 A 클래식 황동 · 날개 4): 유리 너머 바깥 풍경 · 날개는 누가 드나들 때(k) 돌고, 문을 누르면(NX.ring) 반 바퀴 */
     function nxDoorBuild(F, B) {
-      const d = {};
-      d.frame = box(F, DOOR_X, B - 94, DOOR_W, 94, "#8a5a3a", { border: "3px solid #4a3560", zIndex: 3 });
-      d.out = mkEl("div", "b nxout", F, { left: (DOOR_X + 6) + "px", top: (B - 88) + "px", width: (DOOR_W - 12) + "px", height: "88px", zIndex: 3 });
+      const R = 34, cx = DOOR_CX, X0 = DOOR_X, W = DOOR_W, top = B - 98, d = { th: 0, lt: null, R, cx, top, w: [] };
+      d.out = mkEl("div", "b nxout", F, { left: (cx - R) + "px", top: (top + 6) + "px", width: R * 2 + "px", height: "92px", zIndex: 3 });
       mkEl("i", "nx-cloud", d.out); mkEl("i", "nx-bush", d.out);
-      d.panel = mkEl("div", "b nxpanel", F, { left: (DOOR_X + 6) + "px", top: (B - 88) + "px", width: (DOOR_W - 12) + "px", height: "88px", zIndex: 4 });
-      [8, 46].forEach(y => mkEl("i", "nx-dp", d.panel, { top: y + "px" }));
-      mkEl("i", "nx-dk", d.panel);
-      const s = nxPix(doc, "bell", 2);
-      d.bell = mkEl("img", "b nxp", F, { left: (DOOR_X + DOOR_W - 12) + "px", top: (B - 104) + "px", width: s.w + "px", height: s.h + "px", zIndex: 5, transformOrigin: "50% 0" }); d.bell.src = s.url; d.bell.alt = "";
-      box(F, DOOR_X - 6, B - 4, DOOR_W + 12, 5, "#c85a6a", { zIndex: 5, borderTop: "2px solid #8a2d3c" });
-      d.hit = mkEl("div", "b", F, { left: DOOR_X + "px", top: (B - 104) + "px", width: DOOR_W + "px", height: "100px", zIndex: 6, cursor: "pointer" }); d.hit.dataset.act = "nxdoor";
-      d.hit.setAttribute("aria-label", X("현관문", "Front door"));
+      for (let k = 0; k < 4; k++) d.w.push({ g: box(F, cx, top + 8, 1, 88, "transparent", { zIndex: 4 }), e: box(F, cx, top + 8, 4, 88, "#8a6408", { zIndex: 5 }) });
+      box(F, cx - 2, top + 6, 4, 92, "#8a6408", { zIndex: 6 });   // 가운데 축
+      [X0 + 2, cx + R].forEach(x => box(F, x, top + 4, 8, 94, "rgba(150,210,255,.45)", { border: "2px solid #8a6408", zIndex: 6 }));   // 양옆 고정 유리
+      [X0 - 3, X0 + W - 2].forEach(x => box(F, x, top, 5, 98, "#c9940f", { border: "1px solid #4a3560", zIndex: 7 }));   // 황동 기둥
+      box(F, X0 - 6, top - 16, W + 12, 18, "#2e2040", { border: "3px solid #4a3560", borderRadius: "6px 6px 0 0", zIndex: 7 }); box(F, X0 - 2, top - 10, W + 4, 3, "#ffd23f", { zIndex: 8 });   // 원통 지붕
+      mkEl("div", "b nx-lobby", F, { left: (cx - 17) + "px", top: (top - 14) + "px", zIndex: 9 }, "LOBBY");
+      box(F, X0 - 8, B - 4, W + 16, 5, "#c85a6a", { zIndex: 5, borderTop: "2px solid #8a2d3c" });   // 매트
+      d.hit = mkEl("div", "b", F, { left: X0 + "px", top: (top - 16) + "px", width: W + "px", height: "114px", zIndex: 8, cursor: "pointer" }); d.hit.dataset.act = "nxdoor";
+      d.hit.setAttribute("aria-label", X("회전문", "Revolving door"));
+      nxDoorDraw(d, 0, 0, false);
       return d;
     }
     function nxDoorDraw(d, k, tc, anim) {
-      sty(d.panel, "width", Math.round((DOOR_W - 12) * (1 - .82 * ease(k))) + "px");
-      d.panel.classList.toggle("open", k > .4);
-      const u = tc - NX.bellT, a = anim && u < 1.2 ? Math.sin(u * 22) * 26 * Math.exp(-u * 3.4) : 0;   // 종: 딸랑 흔들리다 멎음
-      sty(d.bell, "transform", `rotate(${a.toFixed(1)}deg)`);
+      const dt = d.lt == null ? 0 : Math.min(.1, Math.max(0, tc - d.lt)); d.lt = tc;
+      if (anim) d.th += dt * k * 2.6;   // 드나드는 동안 돎(k = 0~1)
+      const u = tc - NX.bellT, click = anim && u >= 0 && u < 1.2 ? (1 - Math.cos(u / 1.2 * Math.PI)) / 2 * Math.PI / 2 : 0;   // 눌렀을 때 반 바퀴(날개 4개라 ¼바퀴씩 같은 모양)
+      const th = d.th + click, { R, cx } = d;
+      d.w.forEach((w, i) => {
+        const a = th + i * Math.PI / 2, x = Math.sin(a), z = Math.cos(a), ex = cx + R * x, l = Math.min(cx, ex), back = z < 0;
+        sty(w.g, "left", Math.round(l) + "px"); sty(w.g, "width", Math.max(1, Math.round(Math.abs(ex - cx))) + "px");
+        sty(w.g, "background", back ? "rgba(255,255,255,.12)" : "rgba(150,210,255,.45)"); sty(w.g, "zIndex", back ? "3" : "4");
+        sty(w.e, "left", (Math.round(ex) - 2) + "px"); sty(w.e, "background", back ? "rgba(74,53,96,.35)" : "#8a6408"); sty(w.e, "zIndex", back ? "3" : "5");
+      });
     }
     /* ---------- 🎫 관제 인박스 연출(B3): 사장님 모니터 = 번호표 전광판 · 지금 차례 직원 머리 위 번호표 · 📥 결재 서류함(안 본 완료 = 봉투) · 봄 처리하면 "결재" 도장 ----------
        번호표 = 큐에 새로 들어온 순서로 1, 2, 3…(앱을 켤 때 처음부터 · 999 다음 1). 같은 세션이라도 종류나 since가 바뀌면 새 번호.
@@ -6538,7 +5629,7 @@ C.registerMode({
       if (off) { ibDone = null; ibC.t = -9; }   // 눈치 모드·일보 동안 봄 처리된 건 돌아와서 도장 없이
       sty(bf.tk, "display", top ? "flex" : "none");
       if (top) {
-        const fi = floorIdx.get(top.sid), where = fi != null && fi < n ? (n + 1 - fi) + "F" : cfg.hideText ? "🤫" : cut(top.project, 4), no = ibNo(top.sid);
+        const fi = floorIdx.get(top.sid), where = fi != null && fi < n ? (n + 2 - fi) + "F" : cfg.hideText ? "🤫" : cut(top.project, 4), no = ibNo(top.sid);
         const sig = no + where + top.kind + q.length + ctx.lang + cfg.hideText, c = bf.tk.children;
         if (bf.tk._ib !== sig) { bf.tk._ib = sig; txt(c[0], X("지금 차례", "NOW")); txt(c[1], no); txt(c[2], `${IB_ICO[top.kind]}${where}${q.length > 1 ? " +" + (q.length - 1) : ""}`);
           }
@@ -6573,23 +5664,30 @@ C.registerMode({
       for (const a of actors.values()) { a.par = null; a.babies.forEach(b => (b.par = null)); }
       if (bossAct) bossAct.par = null;
       bld.textContent = ""; pwWins.length = 0;
-      FH = Array.from({ length: n + 1 }, (_, i) => i === n ? FHB : n >= 6 ? 120 : FHS);
-      FT = [40 + OY]; for (let i = 1; i <= n; i++) FT[i] = FT[i - 1] + FH[i - 1];
+      const L = n + 1;   // 🏛️ 1층 로비(#201) — 사장실은 n(2층)
+      FH = Array.from({ length: L + 1 }, (_, i) => i >= n ? FHB : FHS);
+      FT = [40 + OY]; for (let i = 1; i <= L; i++) FT[i] = FT[i - 1] + FH[i - 1];
       BASE = FH.map(h => h - 8);
-      sceneH = FT[n] + FH[n] + 4;
+      sceneH = FT[L] + FH[L] + 4;
       box(bld, 0, 18 + OY, 860, 22, T.roof, { border: "3px solid #4a3560", zIndex: 5 });
       mkEl("div", "sign", bld, { left: "28px", top: (-6 + OY) + "px", fontSize: "var(--f14)", zIndex: 7, background: "#ffd23f", maxWidth: "none" }, "🏢 Waitscape Studio");
       emo(bld, 760, OY - 6, 26, "🚩", 7);
       moreEl = mkEl("div", "more", bld, { top: (OY - 8) + "px", }); moreEl.hidden = true;
       FL = [];
-      for (let i = 0; i <= n; i++) {
-        const f = fl[i], boss = i === n, B = BASE[i], h = FH[i];
+      for (let i = 0; i <= L; i++) {
+        const f = fl[i], boss = i === n, lobby = i === L, B = BASE[i], h = FH[i];
         const w = f ? fnv(f.sid) % 5 : i % 5;
         const F = mkEl("div", "fl", bld, { top: FT[i] + "px", height: h + "px", background: `linear-gradient(${WALLS[w]} 0 ${h - 46}px,${WALL_LO[w]} ${h - 46}px)` });
         mkEl("div", "slab", F);
         box(F, 0, h - 52, 860, 4, "rgba(74,53,96,.25)"); for (let x = 0; x < 860; x += 60) box(F, x, 0, 2, h - 52, "rgba(255,255,255,.35)", { zIndex: 0 });
-        const r = { F, B, f, boss, desk: null, sign: null, tag: null, zs: [], sweat: null, tint: null };
-        if (boss) {
+        const r = { F, B, f, boss, lobby, desk: null, sign: null, tag: null, zs: [], sweat: null, tint: null };
+        if (lobby) {   // 🏛️ 1층 로비: 회전문 · 우산꽂이 · 뽑기 기계 · 자판기 · 카트 (사장실에서 내려옴)
+          win_(F, 330, 40, 100, 62); win_(F, 580, 40, 100, 62);
+          r.cart = bx(F, 790, B - 62, 52, 62, "#ff6b8a", "#4a3560", 4); emo(F, 796, B - 52, 28, "🛒", 5);
+          r.door = nxDoorBuild(F, B);   // 🙈 회전문(눈치 모드 퇴장·출근)
+          const tg = mkEl("div", "ftag", F); tg.innerHTML = "<b></b><span></span>"; r.tag = tg;
+          txt(tg.children[0], "1F"); txt(tg.children[1], X("로비", "Lobby"));
+        } else if (boss) {
           bossFl = r;
           win_(F, 330, 40, 100, 62); win_(F, 580, 40, 100, 62);
           bx(F, 36, B - 26, 264, 10, T.deskTop, "#4a3560", 9); bx(F, 42, B - 17, 252, 17, T.desk, "#4a3560", 9);
@@ -6601,11 +5699,8 @@ C.registerMode({
           /* 🪑 사장 의자: 등받이 높은 빨간 의자(금테) · 팔걸이 — 앉은 사장님은 BOSS_UP만큼 올라앉음 */
           bx(F, 57, B - 100, 82, 74, "#a8384e", "#2e2040", 4); [64, 122].forEach(x => box(F, x, B - 92, 10, 60, "#c8506a", { zIndex: 4 })); box(F, 54, B - 103, 88, 5, "#ffd23f", { border: "2px solid #2e2040", zIndex: 4 });
           [41, 141].forEach(x => bx(F, x, B - 48, 14, 22, "#a8384e", "#2e2040", 5));   // 의자 가운데 = 사장 chx 98(#153: 좌우 대칭)
-          r.cart = bx(F, 790, B - 62, 52, 62, "#ff6b8a", "#4a3560", 4); emo(F, 796, B - 52, 28, "🛒", 5);
           r.chx = 98;
-          r.door = nxDoorBuild(F, B);   // 🙈 현관문(눈치 모드 퇴장·출근)
           const tg = mkEl("div", "ftag", F); tg.innerHTML = "<b></b><span></span><em></em>"; r.tag = tg;
-          decorFloor(F, B, true, false);
         } else {
           const meet = f && f.layout === "meet", aib = !!(f && !meet && f.aib);
           if (aib) r.aib = aiBoardBuild(F, B);   // ✍️ AI가 쓴 보드가 책장·왼쪽 창 자리를 덮음(회의 보드와 같은 자리)
@@ -6616,7 +5711,6 @@ C.registerMode({
             r.more = mkEl("div", "sign", F, { left: "578px", top: (B - 70) + "px", zIndex: 12, padding: "0 5px" }); r.more.hidden = true;
             r.mb = mkEl("div", "bub mbn", F, { left: "518px", display: "none", zIndex: 26, transform: "none" });   // 왼쪽 = 층 이름표 줄 끝 뒤(placeBabies)
           } else r.desk = deskFront(F, B, 420, f && f.animal);
-          decorFloor(F, B, false, meet);
           if (f) {
             const go = el => { if (canTerm) { el.dataset.act = "jump"; el.dataset.sid = f.sid; el.dataset.jump = f.sid; } return el; };   // 🖥️ 누르면 그 세션으로(일하는 중에도)
             if (!meet) { r.sign = mkSign(F, SIGN_X); r.stp = go(mkEl("div", "b stp", F, { left: "450px", top: (B - 15) + "px", display: "none" })); r.stp.dataset.aicap = f.sid; }   // 책상 앞 단계 명패 "3/5"
@@ -6629,13 +5723,14 @@ C.registerMode({
           }
           if (!f) mkEl("div", "empty", F, null, X("아직 출근한 직원이 없어요 🌙<br>Claude Code 등을 켜면 동물 직원이 출근해요", "No staff yet 🌙<br>Start an AI coding session and an animal clocks in"));
         }
-        if (boss || f) r.hall = hallBuild(F, B);   // 엘리베이터 호출 버튼(통로 바로 왼쪽 벽)
+        if (boss || lobby || f) r.hall = hallBuild(F, B);   // 엘리베이터 호출 버튼(통로 바로 왼쪽 벽)
         FL.push(r);
       }
       // 엘리베이터 통로 + 카 (모든 층 위로)
-      const shaft = mkEl("div", "shaft", bld, { top: (40 + OY) + "px", height: (FT[n] + FH[n] - FT[0]) + "px" });
+      const shaft = mkEl("div", "shaft", bld, { top: (40 + OY) + "px", height: (FT[L] + FH[L] - FT[0]) + "px" }); shaftEl = shaft;   // 📌 미니 보기 2가 통로를 창 오른쪽에 고정
       carEl = mkEl("div", "car", shaft); lamp = mkEl("div", "lamp", carEl);
       dl = mkEl("div", "dr", carEl, { left: "0" }); dr = mkEl("div", "dr", carEl, { right: "0" });
+      hallRow = null; hallDoors = mini ? FT.map((t, i) => { const d = mkEl("div", "ld", shaft, { top: Math.round(t + BASE[i] - FT[0] - 114 + 8) + "px" }); mkEl("i", "", d); mkEl("i", "", d); return mkEl("b", "", d); }) : [];   // 📌 미니: 층마다 엘리베이터 문 + 칸 위치(#224 — 칸이 다른 층이면 빈 통로만 보이던 것)
       banner = mkEl("div", "banner", bld);
       plusEl = mkEl("div", "fx", bld, { fontWeight: 900, fontSize: "calc(20px*var(--inv))", color: "#e8a020", textShadow: "2px 2px 0 #2e2040", display: "none", whiteSpace: "nowrap" });
       quickEl = mkEl("div", "fx", bld, { fontWeight: 900, fontSize: "calc(15px*var(--inv))", color: "#7fe0ff", textShadow: "2px 2px 0 #2e2040", display: "none", whiteSpace: "nowrap", transform: "translateX(-50%)", zIndex: "62", pointerEvents: "none" });   // ⚡ 빠른 답장(자기 층에서 받을 때)
@@ -6648,27 +5743,204 @@ C.registerMode({
       drB.build({ bld, FL, FT, BASE, FH, n, carEl });   // 📋 불 끄기 덮개·1층 발표판·포인터·꽃가루·종이
       dcB.build({ FL, n });   // 🎨 칸마다 소품 · 꾸미기 칸 표시 · 다른 층 어둡게
       tnB.build({ FL, n, carEl });   // ☕ 빈 잔 · 📅 달력 · 🔦 1층 고양이
+      lfB.build({ FL, n, wins: pwWins, plants: pkB.plants() });   // 🌱 생활감(👆 화분 다음)
       trB.build({ bld, FL, n });   // 🍩 책상 위 간식 · 🍖 옥상 겹 · 📷 1층 회식 사진
       gaB.build({ FL, n }); gaB.read(model.floors);   // 🎰 1층 뽑기 기계
       evB.build({ FL, n });   // 🎲 랜덤 이벤트 자리(1층 · 직원 층)
       layout();
     }
 
+    const vbgFit = () => { if (mini) return; const mxL = Math.max(0, sc.offsetLeft + sc.offsetWidth - view.clientWidth); if (view.scrollLeft > mxL) view.scrollLeft = mxL;   // 건물 기준 최대로 자름(배경 층이 따라가며 스스로 넘침을 붙잡지 않게 · 창을 넓힐 때도)
+      vScroll(); vpinFit(); sty(vbg, "height", Math.max(view.clientHeight, sc.offsetTop + sc.offsetHeight + 30) + "px"); };   // 30 = .sc 아래 여백(땅)
+    const vScroll = () => sty(vbg, "left", view.scrollLeft + "px");
+    if (!mini) ctx.listen(view, "scroll", () => { edgeAsk(clockT(), drB.active(), true); vScroll(); }, { passive: true });
+    /* 창에 붙는 것(.vstick: 비·눈 캔버스 · 일보 화면·건너뛰기)은 스크롤 밖 .main의 판(vpinB 건물 뒤 · vpin 위)으로 옮겨 view 자리에 맞춤 — 스크롤 영역을 늘리지 않게 */
+    let vpinB = null, vpin = null;
+    const vpinFit = () => {
+      if (mini) return;
+      if (!vpin) { const mn = view.parentNode; vpinB = mkEl("div", "vpin back"); vpin = mkEl("div", "vpin"); mn.insertBefore(vpinB, view.nextSibling); mn.insertBefore(vpin, vpinB.nextSibling);   // back은 z 0: 하늘 소품(.vbg) 위, 건물(.sc z 1) 뒤
+        view.querySelectorAll(":scope>.vstick").forEach(e => (e.classList.contains("pw-wx") ? vpinB : vpin).appendChild(e)); }
+      [vpinB, vpin].forEach(p => { sty(p, "left", view.offsetLeft + "px"); sty(p, "top", view.offsetTop + "px"); sty(p, "width", view.clientWidth + "px"); sty(p, "height", view.clientHeight + "px"); });
+    };
+    /* ❓ 화면 밖 질문자 표시(#201): 스크롤로 안 보이는 입력 필요 직원이 있으면 그쪽 가장자리에 칩 · 누르면 가장 가까운 사람 층으로 */
+    let eaT = -1, ea = null;
+    const edgeAsk = (tc, off, force) => { if (mini || (!force && tc - eaT < .2)) return; eaT = tc;
+      off = off || !!(NX.hidden || NX.mode || (ctx.nunchi && ctx.nunchi.on));   // 🙈 눈치 모드(퇴근 연출 포함)엔 숨김
+      if (!ea) { vpinFit(); ea = { up: mkEl("button", "tbtn ea up", vpin), dn: mkEl("button", "tbtn ea dn", vpin) }; ea.up.dataset.act = ea.dn.dataset.act = "edgeask"; }
+      const up = [], dn = [], th = dcB.trayH();   // 🎨 꾸미기 판이 열려 있으면 그 아래부터가 보이는 곳
+      if (!off && model && view.scrollHeight > view.clientHeight + 1) { const vr = view.getBoundingClientRect(), vt = vr.top + th;
+        model.floors.forEach(f => { const a = f.kind === "ask" && actors.get(f.sid); if (!a || !a.el || !a.el.isConnected) return;
+          const r = a.el.getBoundingClientRect(); if (!r.height) return; const o = { y: view.scrollTop + (r.top + r.bottom) / 2 - vr.top, boss: a.loc === "boss" };
+          if (r.bottom < vt + 12) up.push(o); else if (r.top > vr.bottom - 12) dn.push(o); }); }
+      sty(ea.up, "top", (th + 6) + "px");
+      [[ea.up, up, "▲", (p, q) => q.y > p.y], [ea.dn, dn, "▼", (p, q) => q.y < p.y]].forEach(([b, os, ar, nearer]) => { b.hidden = !os.length; if (!os.length) return;
+        const o = os.reduce((p, q) => nearer(p, q) ? q : p); b.dataset.y = String(Math.round(o.y));   // 가장 가까운 사람 · 글도 그 사람 기준
+        const t = ar + " " + (o.boss ? "💬 " + X("질문 중", "Asking") : "❓ " + X("입력 필요", "Needs input")) + (os.length > 1 ? " " + os.length : "");
+        if (b.textContent !== t) { b.textContent = t; b.title = X("눌러서 그 층 보기", "Click to scroll there"); } }); };
+    let vH = 0;   // 지난 layout 때 창(.view) 높이
+    let zoomCenter = false;   // 🔍 1배를 켜고 끌 때 가로 가운데로
     function layout() {
+      if (mini) return miniLayout();
       const narrow = app.clientWidth < 900;
       app.classList.toggle("narrow", narrow); app.classList.toggle("tiny", app.clientWidth < 560);
       if (!narrow) side.classList.remove("on");
-      const th = dcB.trayH();   // 🎨 꾸미기 판이 열려 있으면 그만큼 건물을 아래로
-      sty(view, "paddingTop", th ? th + "px" : ""); dcB.size(view.clientWidth);
+      dcB.size(view.clientWidth); const th = dcB.trayH();   // 🎨 꾸미기 판 폭을 먼저 맞추고 높이를 읽음(좁은 창으로 바뀔 때) · 열려 있으면 그만큼 건물을 아래로
+      sty(view, "paddingTop", th ? th + "px" : "");
       const W = view.clientWidth, H = view.clientHeight - th;
       if (!W || !H) return;
       const rh = trB.roofH(), ws = 866, hs = (sceneH || 700) + rh;   // 🍖 회식 중엔 건물 위에 옥상 자리(바닥은 그대로, 하늘 쪽으로)
-      let k = [3, 2, 1.5, 1.25, 1, .75, .5].find(s => s * ws <= W && s * hs <= H + 24);
-      if (!k) k = Math.max(.25, Math.min(W / ws, H / hs));
-      scaleK = k;
-      sty(sc, "width", Math.round(ws * k) + "px"); sty(sc, "height", Math.round(hs * k) + "px");
+      let k = cfg.zoom1 ? 1 : [3, 2, 1.5, 1.25, 1, .75, .5].find(s => s * ws <= W && s * hs <= H + 24);   // 🔍 1배 고정이면 넘치는 만큼 가로·세로 스크롤
+      if (!k) k = Math.max(.5, Math.min(W / ws, H / hs));   // 층이 많아도 0.5배 밑으로는 안 줄이고 세로 스크롤 (#201)
+      const sw = Math.round(ws * k) + "px", sh = Math.round(hs * k) + "px";
+      if (sc.style.width !== sw || sc.style.height !== sh || view.clientHeight !== vH) {   // 건물·창 높이가 바뀌면 아래(사장실·로비) 기준으로 스크롤 자리를 지킴 — 처음엔 맨 아래(HUD 줄바꿈으로 창 높이만 줄어도)
+        const fromBot = sc.style.width && vH ? view.scrollHeight - view.scrollTop - vH : 0;   // 처음(아직 안 줄인 건물 높이)은 맨 아래 · 옛 창 높이 기준
+        vH = view.clientHeight;
+        sty(sc, "width", sw); sty(sc, "height", sh); vbgFit();   // 배경 층 높이부터(줄일 때 옛 높이가 스크롤 길이를 붙잡지 않게)
+        view.scrollTop = view.scrollHeight - view.clientHeight - Math.max(0, fromBot);
+        if (zoomCenter) { zoomCenter = false; if (sc.offsetWidth > view.clientWidth) view.scrollLeft = Math.round(sc.offsetLeft + sc.offsetWidth / 2 - view.clientWidth / 2); }   // 건물 가운데
+      }
+      zoomCenter = false; scaleK = k; vbgFit();
       sty(bld, "transform", `scale(${k})`); sty(bld, "top", rh ? Math.round(rh * k) + "px" : ""); bld.style.setProperty("--inv", String(Math.min(2, Math.max(1, 1 / k))));
       pwB.resize(); evB.resize();   // 🎲 하늘 이벤트 자리 다시 재기
+    }
+
+    /* ---------- 📌 미니 보기 2 카메라(#204): 0.7배 고정 · 세로는 한 층(위아래 층이 반씩 비침) · 가로는 창이 좁을 때만 넘김 + 엘리베이터 오른쪽 고정 ----------
+       휠(세로 = 층, 가로·Shift = 옆) · 끌기로 직접 보면 HOLD초 뒤 자동 카메라(지금은 사장실)로 돌아옴 */
+    /* 📌 미니 보기 2 위 줄(18px): ⚡ 5시간 한도 게이지 · 직원 상태 점(위층부터 5개, 질문은 깜빡) · 작업 수 · ❓ 대기 */
+    const M2COL = { work: "#4fc86a", agents: "#5aa8ff", ask: "#ffc83a", stall: "#e0605a", done: "#ff6b8a", idle: "#9a8cb0" };
+    let pokeSeen = Date.now();
+    function renderMiniHud() {
+      if (!m2h) return;
+      m2track();
+      try {   // 👆 큰 창에서 누른 층(pokeCam)을 미니도 잠깐 비춤 — 둘러보기처럼 10초
+        const pc = JSON.parse(ctx.store.get("pokeCam", "") || "null");
+        if (pc && pc.t > pokeSeen && Date.now() - pc.t < 5000) { pokeSeen = pc.t; const i = pc.sid === "boss" ? nSess : pc.sid === "lobby" ? nSess + 1 : model.floors.findIndex(f => f.sid === pc.sid); if (i >= 0 && i < FL.length) { cam.up = FL.length - 1 - i; cam.cx = null; cam.hold = clockT() + MINI2.HOLD; } }
+      } catch {}
+      const q = s => m2h.querySelector(s), now = ctx.now(), lc = C.limits(ctx.state, now).five;
+      gauge(lc, now, q(".g i"), q(".g u"), q(".pv"));
+      const fl = model.floors.slice(0, 5), dots = q(".dots");
+      while (dots.children.length < fl.length) { const d = mkEl("button", "", dots); d.type = "button"; }   // 버튼 = 키보드로도 누름
+      while (dots.children.length > fl.length) dots.lastChild.remove();
+      fl.forEach((f, i) => { const d = dots.children[i]; sty(d, "background", M2COL[f.kind] || M2COL.idle); d.classList.toggle("blink", f.kind === "ask" && animOn()); d.dataset.act = "m2dot"; d.dataset.sid = f.sid;   // 회의 모드·움직임 줄이기면 깜빡이지 않음 · 누르면 그 층
+        const tt = `${EMO[f.animal]} ${cfg.hideText ? "" : f.s.project} — ${X("눌러서 보기", "click to view")}`; if (d.getAttribute("aria-label") !== tt) d.setAttribute("aria-label", tt); });
+      const qb = q("[data-act=quiet]"), qo = !!ctx.settings.quiet; txt(qb, qo ? "🔇" : "🪑"); qb.classList.toggle("on", qo);
+      qb.setAttribute("aria-label", qo ? X("회의 모드 끄기 (움직임 켜기)", "Quiet mode off (motion on)") : X("회의 모드: 움직임 없이 상태만", "Quiet mode: status only, no motion"));
+      const working = model.floors.filter(f => f.kind === "work" || f.kind === "agents").length, waiting = model.floors.filter(f => f.kind === "ask").length;
+      txt(q(".wk"), X(`작업 ${working}`, `Busy ${working}`));
+      const ak = q(".ak"); ak.hidden = !waiting; txt(ak, X(`❓ 대기 ${waiting}`, `❓ Wait ${waiting}`));
+      miniSub(now);
+    }
+    /* 📌 아래 소식 줄(#239, 옛 미니 보기 자막 자리): 스튜디오 로그 새 줄을 MINI2.SUB초 동안 → 없으면 ❓ 답 기다리는 직원(가장 오래 기다린 순) → 없으면 숨김.
+       🙈 눈치 모드·글자 숨김(hideText)이면 숨김. 창 끌기를 막지 않게 pointer-events 없음(mode.css) */
+    function miniSub(now) {
+      if (!m2s) return;
+      let t = "";
+      if (!(NX.hidden || NX.mode || cfg.hideText)) {
+        const e = logs[0];
+        if (e && now - e.t < MINI2.SUB) t = `${e.icon} ${e.text}`;
+        else {
+          const a = model.floors.filter(f => f.kind === "ask").sort((x, y) => (+x.s.since || now) - (+y.s.since || now))[0];
+          if (a) { const n = aName(a.animal), c = n.charCodeAt(n.length - 1), ig = c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? "이" : "가"; t = X(`❓ ${EMO[a.animal]} ${n}${ig} 답을 기다려요 · ${mmss(now - (+a.s.since || now))}`, `❓ ${EMO[a.animal]} ${n} is waiting for you · ${mmss(now - (+a.s.since || now))}`); }
+        }
+      }
+      m2s.hidden = !t; if (t && m2s.textContent !== t) txt(m2s, t);
+    }
+    const cam = { up: null, cx: null, hold: -1e9, acc: 0, drag: null, moved: false, x: null, y: null, tl: [], tlFor: null, sl: null };   // up: 로비에서 몇 층 위(세션 수가 바뀌어도 같은 층) · x·y: 지금 카메라(부드럽게 따라감)
+    function miniLayout() {
+      const K = MINI2.K; scaleK = K; cam.tlFor = null;   // 이름표 원래 자리는 매초(이름표 맞춤이 옮길 수 있음) 다시 잼
+      bld.style.setProperty("--inv", "1"); sty(bld, "top", "");
+      sty(sc, "width", Math.round(MINI2.FULL * K) + "px"); sty(sc, "height", Math.round((sceneH || 700) * K) + "px");
+      camApply(); pwB.resize(); evB.resize();
+    }
+    /* 자동 카메라(둘러보기가 아닐 때): ❓ 질문하러 내려오는 직원(visitor)을 따라감 — 그 층에선 직원을 창 오른쪽 쪽에, 엘리베이터 안이면 세로로 이어서. 없으면 사장실 */
+    function actorPos(a) {
+      if (!a || !a.el.isConnected) return null;
+      const b = bld.getBoundingClientRect(), r = a.el.getBoundingClientRect(), K = MINI2.K;
+      return r.width ? { x: (r.left + r.width / 2 - b.left) / K, y: (r.bottom - b.top) / K } : null;
+    }
+    function camTarget(vw, vh) {
+      const held = clockT() <= cam.hold;
+      if (!held) { cam.up = null; cam.cx = null; cam.acc = 0; }
+      const floorCy = fi => { const F = FL[fi].F; return F.offsetTop - (vh - F.offsetHeight) / 2; };
+      const a = !held && visitor ? actors.get(visitor) : null, p = actorPos(a);
+      let cx, cy;
+      if (p) {
+        const fi = FL.findIndex(r => p.y > r.F.offsetTop + 2 && p.y <= r.F.offsetTop + r.F.offsetHeight + 2);
+        cx = p.x - (vw - MINI2.SHAFT_W - 54);   // 직원이 창 오른쪽 고정 통로 바로 왼쪽에(통로에 가리지 않게) — 엘리베이터 앞에 오면 통로는 제자리
+        cy = carEl && carEl.contains(a.el) || fi < 0 ? p.y - vh + 14 : floorCy(fi);
+        if (fi === nSess && askb && askb.style.display === "block") {   // 사장실 질문 말풍선(미니에선 .8배, 오른쪽 아래 기준)까지 담음 — 위로는 최대 30
+          const ab = askb.getBoundingClientRect(), bb = bld.getBoundingClientRect(), K = MINI2.K;
+          cy = Math.max(cy - 30, Math.min(cy, (ab.top - bb.top) / K - 4)); cx = Math.min(cx, (ab.left - bb.left) / K - 4);
+        }
+      } else {
+        const fi = held ? camFi() : shotFi();
+        cy = floorCy(fi); cx = cam.cx != null ? cam.cx : autoX(fi, vw);
+      }
+      cx = vw >= MINI2.FULL - 2 ? 0 : clamp(cx, 0, MINI2.FULL - vw);
+      if (cam.cx != null) cam.cx = cx;
+      return { cx, cy: clamp(cy, -40, (sceneH || 700) + 20 - vh) };
+    }
+    function camApply(dt) {   // dt가 있으면(매 프레임) 부드럽게 따라가고, 한 층 넘게 멀면 바로 자름
+      const K = MINI2.K, W = view.clientWidth, H = view.clientHeight;
+      if (!W || !H || !FL.length || !FL.every(r => r.F)) return;
+      const vw = W / K, vh = H / K, t = camTarget(vw, vh);
+      if (cam.x == null || dt == null || Math.abs(t.cy - cam.y) > vh * 1.2 || !animOn()) { cam.x = t.cx; cam.y = t.cy; }
+      else { const k = Math.min(1, dt * 7); cam.x += (t.cx - cam.x) * k; cam.y += (t.cy - cam.y) * k; }
+      const cx = cam.x, cy = cam.y;
+      sty(bld, "transform", `translate(${-Math.round(cx * K)}px,${-Math.round(cy * K)}px) scale(${K})`);
+      if (cam.tlFor !== FL) { cam.tlFor = FL; cam.tl = FL.map(r => r.tag ? r.tag.offsetLeft : 0); cam.sl = null; }   // 이름표 원래 자리는 층을 지을 때 한 번만 잼
+      const sl = Math.min(MINI2.SHAFT, Math.round(cx + vw - MINI2.SHAFT_W)), dx = sl - MINI2.SHAFT;
+      if (shaftEl) sty(shaftEl, "left", sl + "px");
+      FL.forEach((r, i) => { if (!r.tag) return; const fol = cx > cam.tl[i] - 8;   // 층 이름표는 창 왼쪽에 붙어 따라오고, 따라올 땐 "3F 완료"처럼 짧게(.fol — 이름표 맞춤 ftagFlush가 span을 다시 그려도 CSS로 숨김)
+        sty(r.tag, "transform", fol ? `translateX(${Math.round(cx - cam.tl[i] + 8)}px)` : ""); if (r.tag.classList.contains("fol") !== fol) r.tag.classList.toggle("fol", fol); });
+      if (cam.sl === sl) return; cam.sl = sl;
+      /* 👆 엘리베이터 누를 자리는 통로를 따라가고, 통로에 가려진 물건의 누를 자리는 끔(통로가 움직일 때만) */
+      bld.querySelectorAll(".pk-hit").forEach(e => {
+        if (e.classList.contains("ev")) { sty(e, "transform", dx ? `translateX(${dx}px)` : ""); return; }
+        const x = parseFloat(e.style.left) || 0, w = parseFloat(e.style.width) || 0;
+        sty(e, "pointerEvents", dx && x + w > sl && x < MINI2.SHAFT + MINI2.SHAFT_W ? "none" : "");
+      });
+    }
+    const autoX = (fi, vw) => Math.min(MINI2.focusX(fi, nSess), MINI2.SHAFT + MINI2.SHAFT_W - vw);   // 자동이면 엘리베이터 오른쪽 끝을 넘지 않게
+    /* 질문이 없을 때 비출 층: 🎉 방금 완료한 직원 층(완료 연출 4.5초, 가장 최근) > 🤖 서브에이전트 회의가 막 열린 층(6초) > 2F 사장실 */
+    const m2meet = new Map(), m2was = new Set(); let m2init = false;
+    function shotFi() {
+      const tc = clockT(); let sh = null;
+      actors.forEach(x => { if (x.launchUntil > tc && (!sh || x.launchStart > sh.launchStart)) sh = x; });
+      let i = sh ? model.floors.findIndex(f => f.sid === sh.sid) : -1;
+      if (i < 0) for (const [sid, t] of m2meet) { if (tc >= t) { m2meet.delete(sid); continue; } i = model.floors.findIndex(f => f.sid === sid); if (i >= 0) break; }
+      return i >= 0 && i < nSess ? i : nSess;
+    }
+    function m2track() {   // 회의 배치로 막 바뀐 층을 기억(첫 동기화는 빼고)
+      const tc = clockT(), now = new Set(model.floors.filter(f => f.layout === "meet").map(f => f.sid));
+      if (m2init) now.forEach(sid => { if (!m2was.has(sid)) m2meet.set(sid, tc + 6); }); m2init = true;   // 처음 본 회의는 "막 열림"이 아님
+      m2was.clear(); now.forEach(sid => m2was.add(sid));
+    }
+    const curFi = () => cam.up != null ? camFi() : shotFi();   // 둘러보기를 시작할 땐 지금 비추던 층에서
+    const camFi = () => clamp(cam.up == null ? nSess : FL.length - 1 - cam.up, 0, FL.length - 1);
+    if (mini) {   // 카메라는 큰 화면 1초 타이머의 layout()에서도 다시 맞춤(둘러보기 만료 → 자동)
+      const look = () => { cam.hold = clockT() + MINI2.HOLD; };
+      const curX = () => cam.cx != null ? cam.cx : cam.x != null ? cam.x : autoX(camFi(), view.clientWidth / MINI2.K);   // 지금 보이는 자리에서 이어서
+      ctx.listen(view, "wheel", e => {
+        e.preventDefault(); look();
+        const u = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.clientHeight : 1, ddx = e.deltaX * u, ddy = e.deltaY * u;   // 줄·페이지 단위 휠도 픽셀로
+        if (Math.abs(ddx) > Math.abs(ddy) || e.shiftKey) cam.cx = curX() + (ddx || ddy) / MINI2.K;
+        else { cam.acc += ddy; if (Math.abs(cam.acc) >= 40) { const fi = clamp(curFi() + Math.sign(cam.acc), 0, FL.length - 1); cam.up = FL.length - 1 - fi; cam.acc = 0; cam.cx = null; } }
+        camApply();
+      }, { passive: false });
+      if (!ctx.api.showMain) ctx.listen(view, "pointerdown", e => { cam.drag = { x: e.clientX, cx: curX() }; cam.moved = false; });   // 끌어서 넘기기는 브라우저 PiP만 — 앱 위젯(showMain이 있음)은 빈 곳을 끌면 창이 움직임(코어). ctx.api엔 startDrag가 없어 그걸로 가르면 앱에서도 넘겨져 창과 함께 흔들림(#227)
+      ctx.listen(win, "pointermove", e => { if (!cam.drag || !e.buttons) { cam.drag = null; return; } const dx = e.clientX - cam.drag.x; if (!cam.moved && Math.abs(dx) < 4) return; cam.moved = true; look(); cam.cx = cam.drag.cx - dx / MINI2.K; camApply(); });
+      ctx.listen(win, "pointerup", () => { cam.drag = null; });
+      ctx.listen(win, "pointerdown", () => { cam.moved = false; }, { capture: true });   // 새로 누르면 지난 끌기의 "클릭 막기"는 끝
+      ctx.on("inbox-go", it => { const i = it ? model.floors.findIndex(f => f.sid === it.sid) : -1; if (i >= 0) { cam.up = FL.length - 1 - i; cam.cx = null; cam.hold = clockT() + MINI2.HOLD; camApply(); } });   // N 키(관제 인박스) → 그 층
+      ctx.listen(doc, "keydown", e => {   // ↑↓ = 층 둘러보기 · Esc = 자동 카메라로
+        if (e.metaKey || e.ctrlKey || e.altKey || (e.target && e.target.closest && e.target.closest("input, textarea, select, [contenteditable]"))) return;
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); look(); const fi = clamp(curFi() + (e.key === "ArrowUp" ? -1 : 1), 0, FL.length - 1); cam.up = FL.length - 1 - fi; cam.cx = null; camApply(); }
+        else if (e.key === "Escape" && cam.hold > clockT()) { cam.hold = -1e9; camApply(); }
+      });
+      ctx.listen(win, "click", e => { if (cam.moved) { cam.moved = false; e.preventDefault(); e.stopPropagation(); } }, { capture: true });   // 끌어서 넘긴 뒤 손을 떼면 누르기로 치지 않음(창 capture = 문서 capture로 받는 머그·뽑기·이벤트보다 먼저)
+      let fitAt = -1e9, fitN = 0;   // 독립 창은 한 크기로(#224): 크기 바뀜이 멎고 0.3초 뒤 맞춤 · 맞춘 직후(0.5초) 오는 resize는 그 결과라 무시(창이 요청 크기를 못 맞춰도 되풀이하지 않게)
+      ctx.listen(win, "resize", () => { if (win.top !== win || clockT() - fitAt < .5) return; const k = ++fitN; ctx.after(300, () => { if (k !== fitN || (Math.abs(win.innerWidth - MINI2.W) <= 2 && Math.abs(win.innerHeight - MINI2.H) <= 2)) return; fitAt = clockT(); try { win.resizeTo(MINI2.W + (win.outerWidth - win.innerWidth), MINI2.H + (win.outerHeight - win.innerHeight)); } catch {} }); });
     }
 
     /* ---------- 소리: 키보드 타자 (Web Audio 합성, 작은 볼륨) ---------- */
@@ -6732,7 +6004,7 @@ C.registerMode({
     function stepActor(a, f, dt, anim, tc) {
       const deskx = f.layout === "meet" ? BOARD_X : DESK_X;
       if (!anim) {   // 정지 모드: 목적지로 바로 이동
-        a.moving = false; a.lift = null;
+        a.moving = false; a.lift = null; a.hq = null;
         if (a.goal === "out" || NX.hidden) { a.loc = "out"; return; }   // 🙈 블라인드 뒤: 모두 퇴근한 텅 빈 스튜디오
         if (a.nx && a.nx.carry) a.nx = null;
         if (a.goal === "boss" && tc - a.askAt > 0) { a.loc = "boss"; a.x = ASK_X; a.flip = true; } else { a.loc = "home"; a.x = a.restX != null ? a.restX : deskx; }
@@ -6741,15 +6013,17 @@ C.registerMode({
       }
       if (a.x == null) { a.x = deskx; a.loc = "home"; }
       if (a.loc === "car") return;   // 엘리베이터가 내려 줌(carStep)
+      if (a.hq && (a.goal !== "home" || a.nx)) a.hq = null;   // 🏢 질문하러 가거나 눈치 연출(퇴근·출근)이면 그만둠
       const d = 120 * dt, run = (NX.mode ? 330 : 120) * dt;
       /* 🙈 현관문: 밖(out) → 문으로 들어옴 / 문으로 나감 → 밖 */
       if (a.loc === "out") { if (a.goal !== "out" && a.nx && tc >= a.nx.inAt) { a.loc = "door"; a.nx.door = tc; a.nx.dir = "in"; NX.ring(tc); } return; }
-      if (a.loc === "door") { if (tc - a.nx.door >= .26) { if (a.nx.dir === "out") a.loc = "out"; else { a.loc = "boss"; a.x = DOOR_CX; a.flip = false; a.moving = true; } } return; }
+      if (a.loc === "door") { if (tc - a.nx.door >= .26) { if (a.nx.dir === "out") a.loc = "out"; else { a.loc = "lobby"; a.x = DOOR_CX; a.flip = false; a.moving = true; } } return; }
       if (a.goal === "out") {   // 🙈 퇴근: ❗(가방) → 엘리베이터 → 1층 → 현관문
         a.thanksT = null;
         if (tc < a.nx.at + .34) { a.moving = false; return; }   // ❗ 놀라서 가방을 챙기는 순간
         if (a.loc === "home") liftWalk(a, homeIdx(a), run);
-        else if (a.loc === "boss") {
+        else if (a.loc === "boss") liftWalk(a, nSess, run);   // 사장실(2층) → 로비
+        else if (a.loc === "lobby") {
           if (a.lift) a.lift = null;
           moveX(a, DOOR_CX, run);
           if (!a.moving) { a.loc = "door"; a.nx.door = tc; a.nx.dir = "out"; NX.ring(tc); }
@@ -6757,26 +6031,64 @@ C.registerMode({
         return;
       }
       const sp = a.nx && a.nx.carry ? 260 * dt : d;   // ☕ 출근하는 길은 조금 빠르게
+      if (a.hq && hqStep(a, f, d, tc)) return;
       if (a.goal === "boss") {
         a.thanksT = null;
         if (a.loc === "home") {
           if (tc - a.askAt < 1.2) { a.moving = false; return; }          // 놀람(!) 연출
           liftWalk(a, homeIdx(a), d);
-        } else if (a.loc === "boss") { a.lift = null; moveX(a, ASK_X, sp); if (!a.moving) a.flip = true; }   // ☕ 출근하자마자 커피를 든 채로 질문(해결되면 자리에 가서 내려놓음)
+        } else if (a.loc === "lobby") liftWalk(a, nSess + 1, sp);   // ☕ 출근: 로비 → 사장실
+        else if (a.loc === "boss") { a.lift = null; moveX(a, ASK_X, sp); if (!a.moving) a.flip = true; }   // ☕ 출근하자마자 커피를 든 채로 질문(해결되면 자리에 가서 내려놓음)
       } else if (a.loc === "boss") {
-        if (!a.moving && a.x === ASK_X && a.thanksT == null) a.thanksT = tc;      // 해결 → 감사 인사
-        if (a.thanksT != null && tc - a.thanksT < 1.8) { a.moving = false; return; }
+        if (!a.moving && a.x === ASK_X && a.thanksT == null) { a.thanksT = tc; a.hqC = anim ? dcB.thankLine() : ""; }      // 해결 → 감사 인사(🏢 가끔 사장실 소품 한마디 — 정적이면 생략)
+        if (a.thanksT != null && tc - a.thanksT < (a.hqC ? 3.6 : 1.8)) { a.moving = false; return; }
         liftWalk(a, nSess, sp);
+      } else if (a.loc === "lobby") { a.thanksT = null; liftWalk(a, nSess + 1, sp);   // ☕ 출근: 로비 → 제자리
       } else if (a.loc === "home") {
         a.thanksT = null; a.lift = null;
         moveX(a, a.restX != null ? a.restX : deskx, a.nx && a.nx.carry ? 200 * dt : d);   // 🎨 쉴 때는 좋아하는 소품 옆으로
         if (!a.moving && a.nx && a.nx.carry) { a.nx = null; a.seatAt = tc; }   // 자리에 앉으면 커피는 책상에
+        if (!a.moving && a.hq) { a.hq = null; a.hqLast = tc; }   // 🏢 컵 들고 자리로 돌아옴
       }
+    }
+    /* ---------- 🏢 정수기·커피머신 쓰기(#197 5c) ----------
+       쉬는(idle) 직원이 25초 넘게 쉬면 가끔(한 번에 한 명 · 1~2분 간격 · 같은 직원은 4분에 한 번) 엘리베이터로 사장실·로비에 놓인 정수기·커피머신에 감.
+       a.hq.ph: go(가는 중) → use(옆에 서서 따르고 마심, HQ_USE초) → back(엘리베이터로 돌아감) → home(자기 층에서 컵 들고 자리로). 일이 생기면 바로 돌아가고, 질문이면 그 자리에서 사장님께 */
+    const HQ_USE = 5.5, HQ_SOFA = 14, HQ_SEAT = 12;   // 🛋️ 소파는 좀 더 오래 앉아 쉼
+    let hqNext = 0;
+    const HQ_SAY = { of_water: [["꿀꺽꿀꺽 💧", "Glug glug 💧"], ["물 한 잔 하고 갈게요 💧", "Quick water break 💧"]], of_coffee: [["커피 한 잔 충전 ☕", "Coffee refill ☕"], ["음~ 향 좋다 ☕", "Mmm, smells great ☕"]], of_sofa: [["아이고 푹신하다~ 🛋️", "Ahh, so comfy~ 🛋️"], ["잠깐만 앉았다 갈게요 🛋️", "Just a quick sit 🛋️"]] };
+    function sofaOff(a) { if (!a.sofaF) return; sty(a.sofaF, "display", "none"); sty(a.hqZ, "display", "none"); sty(a.bub, "marginLeft", ""); if (a.bub.style.getPropertyValue("--bx")) a.bub.style.removeProperty("--bx"); }   // 🛋️ 소파 앞부분·z z z·말풍선 밀기 끄기
+    const hqCup = a => a.hq && a.hq.cup && !a.hq.sofa ? (a.hq.id === "of_coffee" ? "cup" : "water") : null;   // 다 따른 뒤(1.2초)부터 컵을 듦 — 따르다 그만두면 빈손
+    function hqStep(a, f, d, tc) {
+      const q = a.hq, at = q.p === ":boss" ? "boss" : "lobby";
+      if ((q.ph === "go" || q.ph === "use") && (f.kind !== "idle" || !dcB.hqSpots().some(s => s.p === q.p && s.sl === q.sl && s.id === q.id))) q.ph = "back";   // 일이 생김 · 소품을 치움
+      if (q.ph === "home") return false;
+      if (a.loc === "home") {
+        if (q.ph === "go") { liftWalk(a, homeIdx(a), d); return true; }
+        if (q.ph === "back" && q.t2 == null) { a.hq = null; return false; }   // 타기 전에 그만둠
+        q.ph = "home"; return false;   // 돌아옴 → 보통처럼 자리로(컵을 든 채)
+      }
+      if (q.ph === "back" || a.loc !== at) { q.ph = "back"; liftWalk(a, a.loc === "boss" ? nSess : nSess + 1, d); return true; }
+      if (q.ph === "go") { a.lift = null; q.t2 = tc; moveX(a, q.x, d); if (!a.moving) { q.ph = "use"; q.t = tc; a.flip = q.face < 0; } return true; }
+      a.moving = false; a.flip = q.face < 0; if (tc - q.t >= 1.2) q.cup = true; if (tc - q.t >= (q.sofa ? HQ_SOFA : HQ_USE)) q.ph = "back";
+      return true;
+    }
+    function hqPick(tc, anim) {
+      if (!anim || drB.active() || NX.mode || NX.hidden || dcB.on() || tc < hqNext) return;
+      hqNext = tc + 6;
+      if ([...actors.values()].some(a => a.hq)) return;
+      const bz = [...actors.values()].some(a => a.goal === "boss" || a.loc === "boss"), sp = dcB.hqSpots().filter(s => s.p !== ":boss" || !bz); if (!sp.length) return;   // 질문하러 온 직원이 있으면 사장실은 빼고(질문 말풍선이 소품을 덮음)
+      const c = model.floors.filter(f => { const a = actors.get(f.sid); return a && f.kind === "idle" && f.layout !== "meet" && a.goal === "home" && a.loc === "home" && !a.moving && !a.lift && !a.nx && a.idle0 != null && tc - a.idle0 >= 25 && tc - (a.hqLast == null ? -1e9 : a.hqLast) >= 240 && !trB.member(f.sid); });
+      if (!c.length) return;
+      const a = actors.get(c[Math.floor(Math.random() * c.length)].sid), s = sp[Math.floor(Math.random() * sp.length)], L = HQ_SAY[s.id];
+      a.hq = Object.assign({ ph: "go", t: tc, say: L[Math.floor(Math.random() * L.length)] }, s);
+      if (s.sofa) { a.hq.x0 = s.x; a.hq.x += Math.random() < .5 ? -18 : 18; a.hq.face = a.hq.x < s.x ? 1 : -1; }   // 🛋️ 쿠션 두 칸 중 하나
+      hqNext = tc + 60 + Math.random() * 60;
     }
 
     /* ---------- 🙈 눈치 모드 연출 (코어 core/nunchi.js가 부름: leave → hide → arrive | show) ----------
-       퇴근(leave): 직원 goal "out" → ❗ 서류 가방 → 엘리베이터(맨 위층부터 태움) → 1층 → 현관문(loc "door" → "out") → 사장님 "🤫 쉿!" → 블라인드는 코어
-       출근(arrive): loc "out" → 한 명씩 ☕ 들고 현관문 → 1층 엘리베이터(다 탈 때까지 열고 기다림) → 아래층부터 내려 줌 → 착석. 질문 있던 직원은 바로 사장님 앞
+       퇴근(leave): 직원 goal "out" → ❗ 서류 가방 → 엘리베이터(맨 위층부터 태움) → 1층 로비(loc "lobby", #201) → 회전문(loc "door" → "out") → 사장님 "🤫 쉿!" → 블라인드는 코어
+       출근(arrive): loc "out" → 한 명씩 ☕ 들고 회전문 → 로비 엘리베이터(다 탈 때까지 열고 기다림) → 아래층부터 내려 줌 → 착석. 질문 있던 직원은 바로 사장님 앞
        긴 연출은 설정 nunchiLong + 움직임이 켜져 있을 때만. 블라인드 뒤(hidden)에는 텅 빈 스튜디오(사장님만)를 정적으로 그린다 */
     const NX = { mode: null, hidden: false, res: null, bellT: -9, doorK: 0, sayAt: null, shhAt: null, doneAt: null, hold: null,
       ring(tc) { NX.bellT = tc; } };
@@ -6785,6 +6097,7 @@ C.registerMode({
       NX.mode = null; NX.hold = null;
     }
     function nxLeave() {
+      if (m2s) m2s.hidden = true;   // 📌 아래 소식 줄도 바로(매초 갱신을 기다리지 않음)
       const tc = clockT();
       if (!animOn() || drB.active()) return null;   // 연출 없이 블라인드만
       if (dcB.on()) dcB.set(false);
@@ -6797,7 +6110,8 @@ C.registerMode({
       return new Promise(res => { NX.res = res; });
     }
     function nxHide() {
-      for (const a of actors.values()) Object.assign(a, { goal: "out", loc: "out", lift: null, moving: false, nx: null });
+      if (m2s) m2s.hidden = true;
+      for (const a of actors.values()) Object.assign(a, { goal: "out", loc: "out", lift: null, moving: false, nx: null, hq: null });
       Object.assign(car, { st: "idle", door: 0, row: nSess, dir: 0, owner: null });
       Object.assign(NX, { mode: null, hidden: true, hold: null, sayAt: null });
       if (NX.res) { NX.res(); NX.res = null; }
@@ -6810,7 +6124,7 @@ C.registerMode({
       /* 질문은 가장 오래 기다린 한 명만 사장님 앞으로(평소 규칙) */
       visitor = null;
       const askers = model.floors.filter(f => f.kind === "ask").sort((a, b) => a.s.since - b.s.since);
-      for (const a of actors.values()) Object.assign(a, { goal: "home", askAt: tc - 9, thanksT: null, lift: null, moving: false, nx: null });
+      for (const a of actors.values()) Object.assign(a, { goal: "home", askAt: tc - 9, thanksT: null, lift: null, moving: false, nx: null, hq: null });
       if (askers.length && actors.get(askers[0].sid)) { visitor = askers[0].sid; actors.get(visitor).goal = "boss"; }
       if (!long) {
         for (const a of actors.values()) Object.assign(a, a.goal === "boss" ? { loc: "boss", x: ASK_X, flip: true } : { loc: "home", x: null, flip: false });
@@ -6822,7 +6136,7 @@ C.registerMode({
         Object.assign(car, { st: "idle", row: nSess, door: 0, dir: 0 });
         NX.mode = "arrive";
         /* 1층: 아직 문으로 들어오는 사람이 있으면 엘리베이터 문을 열어 두고 기다림 */
-        NX.hold = row => row === nSess && [...actors.values()].some(a => a.goal === "home" && (a.loc === "out" || a.loc === "door" || (a.loc === "boss" && a.lift !== "board")));
+        NX.hold = row => row === nSess + 1 && [...actors.values()].some(a => a.goal !== "out" && (a.loc === "out" || a.loc === "door" || (a.loc === "lobby" && a.lift !== "board")));   // 🏛️ 로비 엘리베이터가 다 탈 때까지 기다림(#201)
         const k2 = order[Math.min(1, order.length - 1)];
         NX.sayAt = o.say && k2 ? k2.a.nx.inAt + .25 : null;   // 두 번째 사람이 들어올 때 "다들 어디 갔다 왔어?"
       }
@@ -6832,7 +6146,7 @@ C.registerMode({
     function nxCheck(tc) {
       const list = [...actors.values()];
       if (NX.mode === "leave") {
-        if (NX.shhAt == null && list.some(a => a.goal === "out" && ["boss", "door", "out"].includes(a.loc))) NX.shhAt = tc;
+        if (NX.shhAt == null && list.some(a => a.goal === "out" && ["lobby", "door", "out"].includes(a.loc))) NX.shhAt = tc;   // 로비에 내리면 사장님 🤫
         if (list.every(a => a.loc === "out")) { if (NX.doneAt == null) NX.doneAt = tc; if (tc - NX.doneAt > .3 && NX.res) { NX.res(); NX.res = null; } }
       } else if (NX.mode === "arrive" && list.every(a => (!a.nx || a.loc === "boss" && a.goal === "boss") && !a.lift && a.loc !== "car" && !a.moving)) { NX.mode = null; NX.hold = null; }
     }
@@ -6847,16 +6161,24 @@ C.registerMode({
     }
     /* 문 열림 정도(누가 다가오거나 드나들 때) */
     function nxDoorWant(tc) {
-      return [...actors.values()].some(a => a.loc === "door" || (a.loc === "boss" && a.goal === "out" && Math.abs(a.x - DOOR_CX) < 110) || (a.loc === "boss" && a.nx && a.nx.carry === "cup" && Math.abs(a.x - DOOR_CX) < 60) || (a.loc === "out" && a.goal !== "out" && a.nx && tc > a.nx.inAt - .12));
+      return [...actors.values()].some(a => a.loc === "door" || (a.loc === "lobby" && a.goal === "out" && Math.abs(a.x - DOOR_CX) < 110) || (a.loc === "lobby" && a.nx && a.nx.carry === "cup" && Math.abs(a.x - DOOR_CX) < 60) || (a.loc === "out" && a.goal !== "out" && a.nx && tc > a.nx.inAt - .12));
     }
 
     /* ---------- 한 프레임 그리기 ---------- */
     const STAT_COL = { ask: "#e8a020", stall: "#c85a5a", work: "#3fa35a", agents: "#4a8ae8", done: "#ff6b8a", idle: "#8a7aa0", away: "#8a7aa0", meet: "#4a8ae8", slow: "#d8902a" };
+    const GAG = [   // 🏗️ 직원 층이 많아지면 사장님 아재 개그(층 수 설정 #201) — 8층 이상으로 늘 때, 5분에 한 번
+      ["건물을 한 채 더 사야 하나~ 넓혀야 하나~ 🏗️", "Buy another building~ or just widen this one~ 🏗️"],
+      ["오늘은 다들 출근해서 '층'분하네! 😎", "Full house! We're really floor-ing it 😎"],
+      ["올라갈수록 '층'성심이 높아지는구먼 ㅎㅎ", "The higher the floor, the higher the loyal-tea ☕"],
+      ["이러다 엘리베이터가 먼저 퇴근하겠어~ 🛗", "The elevator might clock out before us~ 🛗"],
+    ];
+    let gag = null, gagN = 0, gagT = -1e9, gagI = 0;
     let bossAct = null, fx = { sid: null, amt: 0 }, qfx = null;   // qfx: ⚡ 빠른 답장 { sid, t0, txt }
     const ensureBoss = () => {
       const l = X("사장님 (나)", "Boss (me)");
       if (bossAct && bossAct.opt.label !== l) { bossAct.opt.label = l; txt(bossAct.tag, l); }   // 언어를 바꾸면 머리 이름표도
-      return bossAct || (bossAct = mkActor(BOSS, { boss: 1, label: l, color: "#34457f" }));
+      if (!bossAct) { bossAct = mkActor(BOSS, { boss: 1, label: l, color: "#34457f" }); bossAct.tag.classList.add("bt"); }   // 머리 이름표는 숨김(CSS .bt) — 층 이름표 "2F 사장실 · 나"가 다른 층처럼 왼쪽에 그대로 있게
+      return bossAct;
     };
     const parentFor = (fi, x, feet) => x > 640 ? { p: bld, x: x + 6, feet: feet + FT[fi], z: 40 } : { p: FL[fi].F, x, feet, z: null };
 
@@ -6864,6 +6186,7 @@ C.registerMode({
       const k = f.kind, away = a.loc !== "home" || a.moving;
       if (k === "ask") return a.goal === "boss" ? (a.loc === "boss" && !a.moving ? [X("질문 중", "Asking"), STAT_COL.ask] : away ? [X("질문하러 이동", "Heading down"), STAT_COL.away] : [X("입력 필요", "Needs input"), STAT_COL.ask]) : [X("입력 필요 · 대기", "Needs input · queued"), STAT_COL.ask];
       if (k === "stall") return [X("멈춤 의심", "Stalled?"), STAT_COL.stall];
+      if (a.hq && (away || a.lift)) return [a.hq.sofa ? X("소파에서 쉬는 중", "Sofa break") : a.hq.id === "of_coffee" ? X("커피 타임", "Coffee break") : X("물 마시러", "Water break"), STAT_COL.away];
       if (away && k !== "ask") return [X("자리 비움", "Away"), STAT_COL.away];
       if (f.layout === "meet") { const d = f.agAll.filter(x => x.status === "done").length; return [X(`서브 회의 ${d}/${f.agAll.length}`, `Sub meeting ${d}/${f.agAll.length}`), STAT_COL.meet]; }
       if (k === "work" || k === "agents") return f.s.health && f.s.health.level === "slow" ? [X("생각이 길어요", "Slow…"), STAT_COL.slow] : [X("작업 중", "Working"), STAT_COL.work];
@@ -6904,11 +6227,14 @@ C.registerMode({
       if (anim && !DRon) carStep(dt, tc);
       if (DRon) drB.car(tc, car, n); else pkB.car(dt, anim, tc);   // 👆 엘리베이터 호출(직원이 쓰는 중이면 양보)
       /* 엘리베이터 위치 */
-      const r = clamp(car.row, 0, n), i0 = Math.floor(r), i1 = Math.min(n, i0 + 1), kk = r - i0;
+      const r = clamp(car.row, 0, n + 1), i0 = Math.floor(r), i1 = Math.min(n + 1, i0 + 1), kk = r - i0;   // 로비(n + 1)까지
       const yb = lerp(FT[i0] + BASE[i0], FT[i1] + BASE[i1], kk);
-      sty(carEl, "top", Math.round(yb - FT[0] - 114 + 8) + "px"); txt(lamp, pwB.out() ? "--" : (n + 1 - Math.round(r)) + "F");
+      sty(carEl, "top", Math.round(yb - FT[0] - 114 + 8) + "px"); txt(lamp, pwB.out() ? "--" : (n + 2 - Math.round(r)) + "F");
+      if (hallDoors.length) { const hl = pwB.out() ? "--" : (n + 2 - Math.round(r)) + "F" + (!anim || hallRow == null || Math.abs(r - hallRow) < 1e-4 || Math.abs(r - hallRow) > .9 ? "" : r > hallRow ? "▼" : "▲"); hallRow = r; hallDoors.forEach(e => txt(e, hl)); }   // 📌 문 위 칸 위치(▲▼ = 지난 프레임보다 실제로 조금 움직인 쪽 — 손으로 부를 때·일보 연출도 같게, 순간 이동(숨김·층 다시 짓기)은 빼고)
       const pw = 44 * (1 - car.door) + 4 * car.door; sty(dl, "width", pw + "px"); sty(dr, "width", pw + "px");
       let asker = null, thanker = null;
+      hqPick(tc, anim);   // 🏢 쉬는 직원이 가끔 정수기·커피머신에
+      plB.pre(tc, anim && !DRon);   // 🤝 직원끼리 순간 고르기(지난 프레임 자리 기준)
       /* 층마다 */
       for (let i = 0; i < n; i++) {
         const fl = FL[i], f = model.floors[i];
@@ -6916,17 +6242,19 @@ C.registerMode({
         const a = actors.get(f.sid); if (!a) continue;
         a.restX = !DRon && f.kind === "idle" && a.goal === "home" ? dcB.restX(f) : null;   // 🎨 좋아하는 소품 옆(없으면 책상)
         if (a.restX == null || a.x !== a.restX) a.restAt = null;
+        a.idle0 = f.kind === "idle" ? (a.idle0 == null ? tc : a.idle0) : null;   // 🏢 쉰 지 얼마나 됐나
         const dnm = !DRon && trB.member(f.sid);   // 🍖 회식 간 직원: 회식 연출이 그림
+        if ((DRon || dnm) && a.hq) { a.hq = null; a.lift = null; a.moving = false; nxCarry(a, null); sofaOff(a); if (a.loc !== "car") { a.loc = "home"; a.x = null; } }   // 🏢 커피 마시러 갔다가 퇴근 일보·회식 연출이 시작되면 자리로(컵도 내려놓음)
         if (!DRon && !dnm) stepActor(a, f, dt, anim, tc);
         if (fl.wbd) boardDraw(i, fl, f, tc, anim);
         if (fl.aib) aiBoardDraw(i, fl, f, tc, anim);
         if (fl.stp) stepDraw(fl, f, a, tc, anim);
         if (fl.cap) capDraw(fl, f);
         const info = DRon ? (drB.staff(i, fl, f, a, T, tc, ph), null) : dnm ? (trB.staff(i, fl, f, a, T, tc, ph), null) : placeActor(i, fl, f, a, T, tc, ph, anim);
-        if (!DRon && a.loc === "boss" && !a.moving) { if (a.goal === "boss") asker = a; else thanker = a; }
+        if (!DRon && a.loc === "boss" && !a.moving) { if (a.goal === "boss") asker = a; else if (!a.hq) thanker = a; }   // 🏢 커피 마시러 온 직원은 인사 안 함
         /* 표시 정보 */
         const [ct, cc] = chipOf(f, a), tg = fl.tag.children;
-        txt(tg[0], (n + 1 - i) + "F"); txt(tg[1].children[0], cfg.hideText ? "🤫 " + X("비공개", "Private") : f.s.project); txt(tg[1].children[1], ` · ${f.label.replace("·", " · ")}`); txt(tg[2], ct); sty(tg[2], "background", cc); if (dnm) trB.chip(tg[2]);
+        txt(tg[0], (n + 2 - i) + "F"); txt(tg[1].children[0], cfg.hideText ? "🤫 " + X("비공개", "Private") : f.s.project); txt(tg[1].children[1], ` · ${f.label.replace("·", " · ")}`); txt(tg[2], ct); sty(tg[2], "background", cc); if (dnm) trB.chip(tg[2]);
         tagZone(a, fl.F); if (!(info && info.babies)) ftagFit(fl, [a], 0, SIGN_X - 4);   // 머리 이름표 자리를 피해 층 이름표 줄 맞춤 (#64) — 옮겨도 표지판 앞까지. 회의 층은 placeBabies가 아기 이름표로 맞춤(#74)
         if (fl.sign) {
           const sg = signOf(f, a), up = !DRon && a.loc === "home" && a.x != null && a.x > SIGN_X - 30;   // 직원이 표지판 아래(걷기·엘리베이터 대기·바닥 2 소품 옆 휴식)면 접음 (#62)
@@ -6939,6 +6267,7 @@ C.registerMode({
         if (!DRon && !dnm) tnB.actor(i, fl, f, a, T, tc, anim);   // 🤸 질문 대기 발 동동·주저앉기 · 문어 다리 타자 · 월요일 하품
         if (!DRon && !dnm) napB.actor(i, fl, f, a, T, tc, anim); else napB.off(a, f);   // 😴 졸음 깊어짐 · ❗ 화들짝 · 🍱 점심(#106)
         if (!DRon && !dnm) hbB.actor(i, fl, f, a, T, tc, anim); else hbB.off(a, f);   // 🐾 새 직원 버릇(#85): 여우 꼬리 · 판다 대나무 · 부엉이 밤눈/꾸벅 · 고슴도치 쭈뼛/굴러가기
+        if (!DRon && !dnm) plB.actor(i, fl, f, a, T, tc, anim); else plB.off(a, fl);   // 🤝 하이파이브 · 🍪 간식 · 하품 전염
         if (!DRon && !dnm) trB.actor(i, fl, f, a, T, tc, anim);   // 🍩 간식 받은 만세 · 한 입 · 회식에서 돌아옴
         if (!DRon && !dnm) gaB.actor(i, fl, f, a, T, tc, anim);   // 🎰 전설이 나오면 박수
         if (!DRon && !dnm) pkB.actor(i, fl, f, a, T, tc, anim);   // 👆 누르면 몸짓·둘레 효과
@@ -6947,19 +6276,19 @@ C.registerMode({
       if (visitor) { const va = actors.get(visitor); if (va && va.goal === "home" && va.loc === "home" && !va.moving) assignVisitor(); }
       nxCheck(tc);
       /* 🙈 1층 현관문(누가 드나들면 열림 · 종 딸랑) · 층마다 엘리베이터 호출 버튼(기다리는 사람이 있으면 그 방향이 켜짐) */
-      if (FL[n].door) {
+      if (FL[n + 1] && FL[n + 1].door) {
         NX.doorK = anim ? clamp(NX.doorK + (nxDoorWant(tc) ? 1 : -1) * dt / .13, 0, 1) : 0;
-        nxDoorDraw(FL[n].door, NX.doorK, tc, anim);
+        nxDoorDraw(FL[n + 1].door, NX.doorK, tc, anim);
       }
-      for (let i = 0; i <= n; i++) {
+      for (let i = 0; i < FL.length; i++) {
         const hb = FL[i] && FL[i].hall; if (!hb) continue;
         let up = false, dn = false;
-        for (const a of actors.values()) if (a.lift && a.loc !== "car" && (a.loc === "boss" ? n : floorIdx.get(a.sid)) === i) { if (destOf(a) > i) dn = true; else up = true; }
+        for (const a of actors.values()) if (a.lift && a.loc !== "car" && (a.loc === "boss" ? n : a.loc === "lobby" ? n + 1 : floorIdx.get(a.sid)) === i) { if (destOf(a) > i) dn = true; else up = true; }
         hb.u.classList.toggle("on", up); hb.d.classList.toggle("on", dn);
       }
       /* 사장실 */
       const bf = FL[n], boss = ensureBoss();
-      txt(bf.tag.children[0], "1F"); txt(bf.tag.children[1], X("사장실 · 나", "Boss office · me"));
+      txt(bf.tag.children[0], "2F"); txt(bf.tag.children[1], X("사장실 · 나", "Boss office · me"));
       const askN = model.st ? askQ(model.st.sessions, ctx.now()).length : 0;   // ❓ 대기 칩과 같은 기준(추정 제외, #184)
       txt(bf.tag.children[2], X(`승인 대기 ${askN}`, `Waiting ${askN}`)); sty(bf.tag.children[2], "background", "#34457f");
       let pqB = null, updB = false;
@@ -6972,6 +6301,12 @@ C.registerMode({
       if (cheer && tc - bossFree < .4) { cheer.held = cheer.held || tc; cheer.t0 = tc; if (tc - cheer.held > 60) cheer = null; }
       if (cheer && tc - cheer.t0 >= CHEER_SEC) cheer = null;
       const ch = !bossBusy && tc - bossFree >= .4 ? cheer : null;
+      const gagHold = !anim || bossBusy || !!ch || !!trB.bossSay(tc);   // 멈춤·사장실이 바쁨·다른 말풍선 → 한가해질 때까지 기다림(쿨타임도 안 씀)
+      if (!gagHold && n >= 8 && n > gagN && tc - gagT > 300) { gag = { t0: tc, i: gagI++ % GAG.length }; gagT = tc; }   // 🏗️ 층이 8개 이상으로 늘면
+      if (n !== gagN && (n < gagN || n < 8 || !gagHold)) gagN = n;
+      if (gag && (tc - gag.t0 > 4.5 || gagHold)) gag = null;
+      const gagS = gag ? X(...GAG[gag.i]) : "";
+      const hqS = DRon ? "" : dcB.bossHQ(tc, !bossBusy && !ch && !trB.bossSay(tc) && !gagS && !trB.bossAway(tc) && !NX.hidden && !NX.mode);   // 🙈 블라인드 뒤·눈치 연출 중엔 아껴 둠   // 🏢 사옥 소품 도착 한마디
       const bAway = !DRon && trB.bossAway(tc);   // 👔 사장님이 회식하러 옥상에(사장실이 바빠지면 바로 돌아옴)
       if (DRon) drB.boss(boss, bf, T, tc, ph);
       else if (bAway) trB.boss(boss, bf, T, tc, ph, n);
@@ -6980,7 +6315,7 @@ C.registerMode({
         boss.bub.classList.remove("updb"); sty(boss.el, "zIndex", ""); sty(boss.el, "pointerEvents", ""); bubble(boss, esc(nb.say), true);
       }
       else if (ch) {   // 🎉 칭찬 한마디: 질문 감사 다음 · 전력 말풍선보다 먼저(5.5초짜리라 정전·리셋 안내를 잠깐만 가림)
-        setP(boss, { view: "front", seated: 1, legs: "s", eyes: ph.blink ? "c" : "o", mouth: "o", arms: anim && Math.floor((tc - ch.t0) * 3) % 2 ? "u" : "r" });
+        setP(boss, { view: "front", seated: 1, legs: "s", eyes: "h", bl: 1, mouth: "o", arms: anim && Math.floor((tc - ch.t0) * 3) % 2 ? "u" : "r" });   // 💗 칭찬할 땐 ^^ 발그레
         put(boss, bf.F, bf.chx, BASE[n] - 6 - BOSS_UP, { dy: anim && tc - ch.t0 < 1.2 ? -Math.round(ph.hop * 2) * 3 : 0 }); tagOn(boss, false);
         boss.bub.classList.add("updb"); sty(boss.el, "zIndex", "61"); sty(boss.el, "pointerEvents", "none");   // 사장님 오른쪽 옆(층 이름표·왼쪽 벽에 안 잘리게)
         const who = `${ch.shiny ? "✨" : ""}${EMO[ch.animal]} ${aName(ch.animal)}(${ch.pname})`;
@@ -6990,12 +6325,22 @@ C.registerMode({
         setP(boss, { view: "front", seated: 1, legs: "s", eyes: "o", mouth: "o", arms: anim && Math.floor(tc * 3) % 2 ? "u" : "r" }); put(boss, bf.F, bf.chx, BASE[n] - 6 - BOSS_UP); tagOn(boss, false);
         boss.bub.classList.add("updb"); sty(boss.el, "zIndex", "61"); sty(boss.el, "pointerEvents", "none"); bubble(boss, esc(trB.bossSay(tc)), true);
       }
-      else if (thanker) { setP(boss, { view: "front", seated: 1, legs: "s", eyes: "o", mouth: "o", arms: "u" }); put(boss, bf.F, bf.chx, BASE[n] - 6 - BOSS_UP, { dy: -ph.hop * 10 }); tagOn(boss, false); boss.bub.classList.remove("updb"); sty(boss.el, "zIndex", ""); bubble(boss, "✅ " + X("확인!", "Got it!"), true); }
+      else if (hqS && !thanker) {   // 🏢 사옥 소품 도착: 처음 1.2초 만세 깡충 → 한마디
+        const u = dcB.bossHQt(tc);
+        setP(boss, { view: "front", seated: 1, legs: "s", eyes: "o", mouth: "o", arms: u < 1.2 ? (anim && Math.floor(u * 6) % 2 ? "u" : "r") : "r" }); put(boss, bf.F, bf.chx, BASE[n] - 6 - BOSS_UP, { dy: anim && u < 1.2 ? -Math.round(ph.hop * 2) * 3 : 0 }); tagOn(boss, false);
+        boss.bub.classList.add("updb"); sty(boss.el, "zIndex", "61"); sty(boss.el, "pointerEvents", "none"); bubble(boss, esc(hqS), true);
+      }
+      else if (gagS && !thanker) {   // 🏗️ 아재 개그(머리 긁적)
+        setP(boss, { view: "front", seated: 1, legs: "s", eyes: Math.floor(tc * 2) % 2 ? "c" : "o", mouth: "o", arms: Math.floor(tc * 3) % 2 ? "u" : "r" }); put(boss, bf.F, bf.chx, BASE[n] - 6 - BOSS_UP); tagOn(boss, false);
+        boss.bub.classList.add("updb"); sty(boss.el, "zIndex", "61"); sty(boss.el, "pointerEvents", "none"); bubble(boss, esc(gagS), true);
+      }
+      else if (thanker) { setP(boss, { view: "front", seated: 1, legs: "s", eyes: "h", bl: 1, mouth: "o", arms: "u" }); put(boss, bf.F, bf.chx, BASE[n] - 6 - BOSS_UP, { dy: -ph.hop * 10 }); tagOn(boss, false); boss.bub.classList.remove("updb"); sty(boss.el, "zIndex", ""); bubble(boss, "✅ " + X("확인!", "Got it!"), true); }
       else {
         // 전력·날씨 연출(정전·리셋 말풍선)이 먼저, 없을 때 새 버전 알림(앱) → 누르면 업데이트 대화상자 (설치는 거기서 누를 때만)
         // 📋 퇴근 일보 알림은 그 아래: 사장님이 종이를 들고 "일보 나왔어요!"(누르면 발표) — 화면을 가로채지 않음
         const pq = pqB = pwB.boss(ph), upd = !(pq && pq.say) && ctx.core.update && ctx.core.update.available, dn = !(pq && pq.say) && !upd ? drB.notice() : null; updB = !!upd || !!dn;
-        setP(boss, pq ? pq.p : dn ? { view: "front", seated: 1, eyes: ph.blink ? "c" : "o", arms: "r", specs: 1 } : { view: "front", seated: 1, eyes: ph.blink ? "c" : "o" }); tagOn(boss, !(pq && pq.say) && !dn);
+        const bb = anim && LIFE.blink(boss, T);   // 💗 사장님도 자기 박자로 깜빡 · 질문이 오면(사장실에 직원) 초롱초롱 귀 기울임
+        setP(boss, pq ? pq.p : dn ? { view: "front", seated: 1, eyes: bb ? "c" : "o", arms: "r", specs: 1 } : { view: "front", seated: 1, eyes: bb ? "c" : asker ? "t" : "o" }); tagOn(boss, !(pq && pq.say) && !dn);
         put(boss, bf.F, bf.chx + (pq ? pq.dx : 0), BASE[n] - 6 - BOSS_UP, { dy: !pq && ph.bob ? -1 : 0 });
         boss.bub.classList.toggle("updb", !!upd || !!dn);   // 사장님 오른쪽 옆 (층 이름표와 겹치지 않게), 모니터보다 위
         sty(boss.el, "zIndex", upd || dn ? "61" : ""); sty(boss.el, "pointerEvents", upd || dn ? "none" : "");   // 👆 누를 자리(z60) 위로 — 말풍선 버튼만 눌리고 사장님 몸은 아래 누를 자리로 통과
@@ -7004,7 +6349,7 @@ C.registerMode({
         else bubble(boss, pq && pq.say || "", !!(pq && pq.say));
       }
       if (DRon || bAway) pkB.bossPaws(false);
-      else pkB.bossAfter(boss, bf, T, tc, anim, n, !!thanker || !!pqB || updB || !!ch || !!nb || !!trB.bossSay(tc));   // 👆 사장님: 꾸벅·커피 한 모금 · 누르면 반응 (말풍선이 있으면 양보)
+      else pkB.bossAfter(boss, bf, T, tc, anim, n, !!thanker || !!pqB || updB || !!ch || !!nb || !!trB.bossSay(tc) || !!gagS || !!hqS);   // 👆 사장님: 꾸벅·커피 한 모금 · 누르면 반응 (말풍선이 있으면 양보)
       if (!bAway) drB.paper(boss, bf, T, anim);   // 📋 알림 중이면 종이를 흔듦
       /* 질문 말풍선 (층 위로 넘칠 수 있게 건물 위에 직접) */
       const askL = asker && !DRon ? Math.round(asker.x + 6 - asker.w / 2 - 14 - 290) : null;   // 질문 말풍선 왼쪽 끝(폭 290)
@@ -7020,7 +6365,7 @@ C.registerMode({
         sty(askb, "left", askL + "px"); sty(askb, "top", (FT[n] - 34) + "px");
       } else sty(askb, "display", "none");
       ibDraw(bf, tc, anim, n);   // 🎫 번호표 전광판 · 머리 위 번호표 · 📥 결재함 · 도장
-      tagZone(boss, bf.F); ftagFit(bf, [boss], 170, 666, askL != null ? askL - 6 - 4 : 1e4);   // 1층 이름표 줄이 "사장님 (나)"를 덮지 않게 (#64). 옮길 땐 천장 등(x 135~165) 뒤로, 질문 말풍선이 있으면 그 왼쪽 끝 앞까지(칩이 말풍선 밑에 숨지 않게 · 6 = 층 왼쪽 테두리, 말풍선은 건물 좌표)
+      ftagFit(bf, [], 170, 666, askL != null ? askL - 6 - 4 : 1e4);   // 사장실 이름표 줄은 다른 층처럼 왼쪽 고정(사장님 머리 이름표는 숨김 · .bt). 질문 말풍선이 있으면 그 왼쪽 끝 앞까지(칩이 말풍선 밑에 숨지 않게 · 6 = 층 왼쪽 테두리, 말풍선은 건물 좌표)
       ftagFlush(); mbFlush();
       /* 완료 연출 (배너·+자금, 큰 완료면 색종이까지) */
       const fa = fx.sid && actors.get(fx.sid), fi = fa ? floorIdx.get(fx.sid) : undefined;
@@ -7046,16 +6391,23 @@ C.registerMode({
       drB.frame(T, tc, anim);   // 📋 불 끄기·발표판·꽃가루·카드 등장(연출 중일 때만)
       dcB.frame(T, tc, anim);   // 🎨 소품·택배·하트·물 주기 · 꾸미기 칸 · 자금 옆 숫자
       tnB.frame(T, tc, anim);   // ☕ 빈 잔 · 📅 연속 출근 · 🔦 순찰
+      lfB.frame(T, tc, anim);   // 🌱 거미·무당벌레·나방·화분·달팽이·창밖
       trB.frame(T, tc, anim);   // 🍩 책상 위 간식 · 🍖 옥상 회식 · 📷 회식 사진
       gaB.frame(T, tc, anim);   // 🎰 뽑기 연출 · 판 자리
       evB.frame(T, tc, anim);   // 🎲 랜덤 이벤트(25~50분마다 하나)
       spB.frame(T, tc, anim);   // 📔 새 목격 토스트
+      if (mini) camApply(anim ? dt : null);   // 📌 미니 보기 2: 자동 카메라가 직원을 따라감
+      else edgeAsk(tc, DRon, !anim);   // ❓ 화면 밖 질문자 칩(정적 그리기는 드물어서 매번)
     }
 
     /* 한 층의 동물 놓기 — 반환 { babies } */
     function placeActor(i, fl, f, a, T, tc, ph, anim) {
+      const lfOn = !!(a.loc === "boss" && a.goal === "home" && !a.moving && a.thanksT != null && a.hqC && tc - a.thanksT >= 1.6 && !a.nx);   // 🏢 소품 한마디 중이면 말풍선을 왼쪽에(오른쪽 엘리베이터에 안 가리게)
+      if (a.bub && a.bub.classList.contains("lf") !== lfOn) a.bub.classList.toggle("lf", lfOn);   // 바뀔 때만 건드림
       const F = fl.F, B = fl.B, meet = f.layout === "meet", deskx = meet ? BOARD_X : DESK_X, k = f.kind, d = fl.desk;
       const lau = anim && a.launchUntil > tc;
+      ph = Object.assign({}, ph, { blink: anim && LIFE.blink(a, T) });   // 💗 직원마다 다른 박자로 깜빡(LIFE)
+      const qk = anim ? LIFE.quirk(a, T) : 0, life = o => (qk === "flap" ? Object.assign(o, { arms: "r" }) : qk ? Object.assign(o, { q: 1 }) : o);   // 💗 동물별 버릇
       const setScreen = (mode, tt) => { if (!d) return; const on = mode !== "off"; sty(d.sc, "background", on ? "#16213a" : "#1a1a28");
         d.sc.lines.forEach((l, j) => { sty(l, "display", on ? "block" : "none"); const sd = mode === "type" ? Math.floor(tt * 3) + j * 7 : j * 5 + 3; sty(l, "width", (8 + (sd * 37 % 36)) + "px"); sty(l, "left", (3 + ((sd * 13) % 3) * 4) + "px"); sty(l, "background", ["#7dff9c", "#ffd23f", "#5aa8ff", "#ff9ab0", "#c8b0ff"][(sd + j) % 5]); }); };
       const hands = (on, ty) => { if (!d) return; d.hands.forEach((h, j) => { sty(h, "display", on ? "block" : "none"); sty(h, "marginTop", ((ty + j) % 2 ? -4 : 0) + "px"); }); };
@@ -7065,7 +6417,7 @@ C.registerMode({
       if (a.bub.classList.contains("dcr")) a.bub.classList.remove("dcr");   // 🎨 쉬기 한마디(머리 오른쪽 옆)는 그 장면에서만
       const res = { babies: meet };
       /* 🙈 퇴근·출근: 밖(안 보임) · 현관문 · ❗ · 가방/커피 들고 걷기 · 엘리베이터 기다리기 */
-      sty(a.el, "display", a.loc === "out" ? "none" : ""); sty(a.el, "opacity", ""); sty(a.img, "filter", "");
+      sty(a.el, "display", a.loc === "out" ? "none" : ""); sty(a.el, "opacity", ""); sty(a.el, "pointerEvents", a.hq && a.goal === "home" && a.loc !== "home" ? "none" : ""); sty(a.img, "filter", ""); if (!(a.hq && a.hq.sofa && a.hq.ph === "use" && !a.moving && a.goal === "home" && a.loc !== "home")) sofaOff(a);   // 🏢 소파에 앉은 동안은 그대로(매 프레임 껐다 켜지 않게) 마시러 간 동안은 로비 회전문·사장실 누를 자리를 가리지 않게
       if (a.loc === "out" || (a.goal === "out" && a.nx && tc >= a.nx.at) || (a.nx && a.nx.carry === "cup")) {   // 아기(서브에이전트)는 본체와 함께 자리를 비움
         res.babies = false; a.babies.forEach(b => { if (b.el.parentNode) b.el.parentNode.removeChild(b.el); b.par = null; });
         if (fl.wbd) { fl.wbd.env.forEach(e => sty(e, "display", "none")); fl.wbd.ch.forEach(e => sty(e, "display", "none")); fl.wbd.dn.forEach(e => sty(e, "display", "none")); sty(fl.wbd.yawn, "display", "none"); }   // 봉투·도넛·하품 글자도 함께 걷음
@@ -7075,7 +6427,7 @@ C.registerMode({
       const carry = a.nx && a.nx.carry, wk = Math.floor(tc * (carry === "bag" ? 12 : 8)) % 2;
       const walkP = { view: "front", legs: anim ? (wk ? "a" : "b") : "s", eyes: "o" };
       if (a.loc === "door") {   // 문 안으로(작아지고 어두워짐) / 문에서 나옴
-        const u = clamp((tc - a.nx.door) / .26, 0, 1), k = a.nx.dir === "out" ? u : 1 - u, g = parentFor(nSess, DOOR_CX, BASE[nSess] - 2);
+        const u = clamp((tc - a.nx.door) / .26, 0, 1), k = a.nx.dir === "out" ? u : 1 - u, g = parentFor(nSess + 1, DOOR_CX, BASE[nSess + 1] - 2);
         setP(a, walkP); put(a, g.p, g.x, g.feet, { dy: -Math.round(k * 5) }); sty(a.el, "zIndex", "6");
         sty(a.img, "transform", `scale(${(1 - .16 * k).toFixed(3)})`); sty(a.img, "filter", `brightness(${(1 - .55 * k).toFixed(2)})`);
         sty(a.el, "opacity", String(clamp(a.nx.dir === "out" ? (1 - k) * 2.4 : u * 2.2, 0, 1).toFixed(2)));
@@ -7085,12 +6437,12 @@ C.registerMode({
         const sl = a.slot || 0;
         setP(a, { view: "front", legs: "s", eyes: anim && Math.floor(tc * 1.7 + sl) % 3 === 0 ? "c" : "o", mouth: carry === "bag" ? "o" : "" }); tagOn(a, false); bubble(a, "", false);
         put(a, carEl, [44, 26, 62, 35, 53, 18][sl % 6], 106, { dy: -(sl % 2) * 2 }); sty(a.el, "zIndex", String(3 + sl % 3));
-        nxCarry(a, carry, sl % 2 === 1, 0); setScreen("off"); hands(false, 0); return res;
+        nxCarry(a, carry || hqCup(a), sl % 2 === 1, 0); setScreen("off"); hands(false, 0); return res;
       }
       const lift = a.lift === "wait" || a.lift === "board" || (carry && a.moving);
       const react = a.goal === "out" && a.loc === "home" && !a.lift && !a.moving && tc >= a.nx.at;
       if (lift || react) {
-        const fiP = a.loc === "boss" ? nSess : i, g = parentFor(fiP, a.x, (a.loc === "boss" ? BASE[nSess] : B) - 2);
+        const fiP = a.loc === "boss" ? nSess : a.loc === "lobby" ? nSess + 1 : i, g = parentFor(fiP, a.x, (fiP !== i ? BASE[fiP] : B) - 2);
         let dy = 0, rot = 0, sw = 0, pop = 1, say = "";
         if (react) {   // ❗ 벌떡 → 가방이 손에 뿅
           const u = tc - a.nx.at;
@@ -7103,10 +6455,33 @@ C.registerMode({
           setP(a, walkP); dy = anim && wk ? (carry === "bag" ? -5 : -3) : 0; rot = anim ? (wk ? 1 : -1) * (carry === "bag" ? 4 : 2) : 0; sw = carry === "bag" ? (wk ? 14 : -10) : 0;
         }
         put(a, g.p, g.x, g.feet, { dy, flip: a.flip, rot }); sty(a.el, "zIndex", String(g.z || (a.loc === "boss" ? 20 : 8)));
-        tagOn(a, false); bubble(a, esc(say), !!say); nxCarry(a, carry || (react ? "bag" : null), a.flip, sw, pop, a.lift === "wait");   // 기다릴 땐 두 손으로 앞에 들고(책상·화분과 안 겹치게)
+        tagOn(a, false); bubble(a, esc(say), !!say); nxCarry(a, carry || (react ? "bag" : null) || hqCup(a), a.flip, sw, pop, a.lift === "wait");   // 기다릴 땐 두 손으로 앞에 들고(책상·화분과 안 겹치게)
         setScreen("off"); hands(false, 0); return res;
       }
-      nxCarry(a, a.loc === "boss" ? carry : null, true, 0);   // 질문하러 온 직원은 커피를 든 채로
+      if (a.hq && a.goal === "home" && a.loc !== "home") {   // 🏢 정수기·커피머신 옆: 따르고(1.2초) → 한마디 → 홀짝(눈 감고 팔 올림)
+        const q = a.hq, fiP = a.loc === "boss" ? nSess : nSess + 1, g = parentFor(fiP, a.x, BASE[fiP] - 2), use = q.ph === "use" && !a.moving, u = use ? tc - q.t : 0;
+        if (q.sofa && use) {   // 🛋️ 소파: 앉아서 한마디 → 기지개(6초쯤) → 꾸벅꾸벅(눈 감고 살짝 끄덕)
+          const st = anim && u >= 6 && u < 7.6, nod = anim && u >= 9 ? Math.floor(u / .8) % 2 : 0, say = u >= 1.2 && u < 4 ? X(...q.say) : "";
+          setP(a, { view: "front", seated: 1, eyes: st || u >= 9 || ph.blink ? "c" : "o", mouth: st ? "o" : "", arms: st ? "u" : "" });
+          put(a, g.p, g.x, g.feet - HQ_SEAT, { dy: nod, flip: false });
+          if (!a.sofaF) { const A = DECOR.ART.ofsofa, pz = WB.pix({ r: A.r.slice(5), p: A.p }, 3, "ofsofa:front"); a.sofaF = mkEl("img", "nxp", a.el); a.sofaF.src = pz.url; a.sofaF.alt = ""; a.sofaF.draggable = false; Object.assign(a.sofaF.style, { width: pz.w + "px", height: pz.h + "px" }); a.sofaF._h = pz.h; a.sofaF._w = pz.w; }
+          sty(a.sofaF, "display", "block"); sty(a.sofaF, "left", Math.round(a.w / 2 + q.x0 - q.x - a.sofaF._w / 2) + "px"); sty(a.sofaF, "top", Math.round(a.h + HQ_SEAT - a.sofaF._h - nod) + "px");   // 소파 앞(방석·팔걸이)을 직원 위에 겹쳐 — 파묻혀 앉은 모습
+          sty(a.el, "zIndex", String(g.z || (say ? 21 : 8))); tagOn(a, false); bubble(a, esc(say), !!say);   // 한마디는 층 이름표·LOBBY 표지 위로
+          const bk = say + "|" + doc.defaultView.innerWidth; if (say && q.bxS !== bk) { q.bxS = bk; q.bx = Math.max(0, Math.ceil(a.bub.offsetWidth / 2 + 4 - g.x)); }   // 너비는 글(언어)·창 너비(--inv 배율)가 바뀔 때만 다시 잼
+          const bx = say ? q.bx : 0; sty(a.bub, "marginLeft", bx ? bx + "px" : ""); if (a.bub.style.getPropertyValue("--bx") !== bx + "px") a.bub.style.setProperty("--bx", bx + "px");   // 왼쪽 쿠션이면 층 왼쪽 끝에 안 잘리게 말풍선만 오른쪽으로(꼬리는 머리 위 그대로)
+          if (!a.hqZ) a.hqZ = mkEl("i", "z", a.el, { fontStyle: "normal", lineHeight: "1", whiteSpace: "nowrap" });   // 낮잠 z와 같은 모양(.z: 외곽선 · --inv 배율)
+          sty(a.hqZ, "display", nod || (anim && u >= 9) ? "block" : "none"); if (u >= 9) { const zk = Math.floor(u / .8) % 3; const zt = "z".repeat(zk + 1); if (a.hqZ.textContent !== zt) a.hqZ.textContent = zt; sty(a.hqZ, "left", Math.round(a.w * .72) + "px"); sty(a.hqZ, "top", Math.round(-4 - zk * 5) + "px"); }   // 💤 머리 옆 z z z(말풍선 대신 — 이름표에 안 가리게)
+          nxCarry(a, null); setScreen("off"); hands(false, 0); return res;
+        }
+        const sip = use && anim && u > 1.2 && Math.floor((u - 1.2) / 1.1) % 2 === 1;
+        setP(a, { view: "front", legs: a.moving && anim ? (wk ? "a" : "b") : "s", eyes: sip || (!use && ph.blink) ? "c" : "o", mouth: sip ? "o" : "", arms: use && u < 1.2 ? "r" : sip ? "u" : "" });
+        put(a, g.p, g.x, g.feet, { dy: a.moving && anim && wk ? -3 : 0, flip: a.flip, rot: a.moving && anim ? (wk ? 2 : -2) : 0 });
+        const say = use && u >= 1.2 && u < 4 ? X(...q.say) : "";
+        sty(a.el, "zIndex", String(g.z || (say ? 21 : a.loc === "boss" ? 20 : 8)));   // 한마디는 층 이름표(z 20)·LOBBY 표지 위로
+        tagOn(a, false); bubble(a, esc(say), !!say);
+        nxCarry(a, hqCup(a), a.flip, sip ? -24 : 0); setScreen("off"); hands(false, 0); return res;
+      }
+      nxCarry(a, a.loc === "boss" ? carry : a.hq && a.moving ? hqCup(a) : null, a.loc === "boss" ? true : a.flip, 0);   // 질문하러 온 직원은 커피를 든 채로 · 🏢 컵 들고 자리로
       /* 이동 중 / 엘리베이터 / 사장실 */
       const onBoss = a.loc === "boss", fiP = onBoss ? nSess : i;
       const alert = a.goal === "boss" && !a.moving && a.loc === "home";
@@ -7115,14 +6490,15 @@ C.registerMode({
       const queued = k === "ask" && a.goal !== "boss" && a.loc === "home" && !a.moving;
       if (a.moving || onBoss || alert || queued) {
         const walking = a.moving;
-        setP(a, { view: "front", legs: walking ? (ph.wk ? "a" : "b") : "s", eyes: ph.blink ? "c" : "o", mouth: asking || thanks || alert || queued ? "o" : "", arms: asking ? "r" : thanks || alert || queued ? "u" : "" });
+        const wt = (k === "ask" && !thanks) || alert ? Math.max(0, ctx.now() - (f.s.since || ctx.now())) : 0;   // ⏱ 기다린 시간 — 5분 넘으면 💧 땀방울(LIFE)
+        setP(a, { view: "front", legs: walking ? (ph.wk ? "a" : "b") : "s", eyes: thanks ? "h" : ph.blink ? "c" : asking ? "t" : "o", mouth: asking || thanks || alert || queued ? "o" : "", arms: asking ? "r" : thanks || alert || queued ? "u" : "", bl: thanks ? 1 : 0, sw: wt >= AGE5 ? 1 : 0 });   // 💗 부탁할 땐 초롱초롱 · 감사 인사는 ^^ 발그레
         tagOn(a, !(asking || thanks || alert || queued));
         let x = a.x == null ? deskx : a.x, feet = (onBoss ? BASE[nSess] : B) - 2, tgt;
         const dy = walking ? (ph.wk ? -4 : 0) : alert || queued ? -ph.hop * 16 : thanks ? -ph.hop * 14 : asking ? -Math.abs(Math.sin(T * 4)) * 6 : 0;
         tgt = parentFor(fiP, x, feet);
         put(a, tgt.p, tgt.x, tgt.feet, { dy, flip: a.flip || asking, rot: walking ? (ph.wk ? 3 : -3) : 0 });
         sty(a.el, "zIndex", String(tgt.z || (onBoss ? 20 : 8)));
-        bubble(a, alert ? "❗ " + X("입력 필요!", "Needs input!") : queued ? "❗ " + X("입력 필요 (순서 대기)", "Needs input (waiting)") : thanks ? X("확인했어요! 계속할게요 🚀", "Thanks! Back to work 🚀") : "", alert || queued || thanks);
+        bubble(a, alert ? "❗ " + X("입력 필요!", "Needs input!") : queued ? "❗ " + X("입력 필요 (순서 대기)", "Needs input (waiting)") : thanks ? (a.hqC && tc - a.thanksT >= 1.6 ? esc(a.hqC) : X("확인했어요! 계속할게요 🚀", "Thanks! Back to work 🚀")) : "", alert || queued || thanks);
         if (a.el.contains(a.bub) && asking) bubble(a, "", false);
         setScreen("off"); hands(false, 0);
         return res;
@@ -7133,7 +6509,7 @@ C.registerMode({
       if (k === "stall") {   // 💤 멈춤 의심: 눈 뜬 채 멈춘 모니터를 톡톡(예전엔 바닥에 누워 잠 — 자는 게 아니라 응답이 없는 것, 관제 인박스 B3)
         const h = f.s.health || { secs: 0 }, secs = h.secs + stateAge(), m = Math.max(1, Math.floor(secs / 60));
         const bt = anim ? Math.floor(T * 2.5) % 4 : 3, tap = !meet && (bt === 0 || bt === 1);   // 톡 · 톡 · (쉼) · (쉼) — 회의 배치(모니터 없음)는 화이트보드 앞에 멍하니 섬
-        setP(a, { view: "front", seated: meet ? 0 : 1, legs: "s", eyes: ph.blink ? "c" : "o", arms: tap ? "r" : "" }); put(a, F, sx, B - (meet ? 2 : 6 + SEAT_UP), { dy: tap ? -1 : 0 }); tagOn(a, true);
+        setP(a, { view: "front", seated: meet ? 0 : 1, legs: "s", eyes: ph.blink ? "c" : "o", arms: tap ? "r" : "", sw: 1 }); put(a, F, sx, B - (meet ? 2 : 6 + SEAT_UP), { dy: tap ? -1 : 0 }); tagOn(a, true);   // 💧 막혀서 땀(LIFE)
         html(fl.gb, `<span style="color:${PROV_COLOR[f.pk]}">${esc(aName(f.animal))} · ${esc(f.pname)}</span><br>💤 ${X("톡톡", "tap tap")} ${mmss(secs)}<br>${esc(h.tool ? X(`${cut(h.tool, 10)} ${m}분째`, `${cut(h.tool, 10)} ${m}m`) : X("응답 없음", "no reply"))}`); sty(fl.gb, "display", "block"); bubble(a, "", false);
         sty(fl.gb, "left", (meet ? sx + 44 : sx - 209) + "px"); if (fl.gb.classList.contains("gl") === meet) fl.gb.classList.toggle("gl", !meet);   // 책상: 직원 왼쪽(꼬리 오른쪽) · 회의: 직원 오른쪽
         sty(fl.tint, "display", "block"); setScreen("on"); hands(false, 0);   // 화면은 켜진 채 멈춤(코드 줄이 안 움직임)
@@ -7185,20 +6561,22 @@ C.registerMode({
         }
         {   // ☕ 커피 한 모금 — 쉰 지 오래되면 😴 napBig이 꾸벅·엎드림·🍱 점심으로 덮어씀(#106)
           const sip = Math.floor((T + variant) / 2) % 2 === 1;
-          setP(a, { view: "front", seated: 1, eyes: ph.blink ? "c" : "o", arms: sip ? "r" : "" }); put(a, F, sx, B - 6 - SEAT_UP, { dy: ph.bob ? -1 : 0 }); tagOn(a, true);
+          setP(a, sip ? { view: "front", seated: 1, eyes: ph.blink ? "c" : "o", arms: "r" } : life({ view: "front", seated: 1, eyes: ph.blink ? "c" : "o", arms: "" })); put(a, F, sx, B - 6 - SEAT_UP, { dy: ph.bob ? -1 : 0 }); tagOn(a, true);
           cup(true, "☕"); sty(fl.sweat, "left", (sx + (sip ? 30 : 36)) + "px"); sty(fl.sweat, "top", (B - SEAT_UP - (sip ? 76 : 60)) + "px"); sty(fl.sweat, "opacity", "1");
         }
         setScreen("off"); hands(false, 0);
         return res;
       }
       if (k === "done") {
-        setP(a, { view: "front", seated: 1, eyes: ph.blink ? "c" : "o", mouth: "o" }); put(a, F, sx, B - 6 - SEAT_UP, { dy: ph.bob ? -1 : 0 }); tagOn(a, true);
+        const hp = !anim || LIFE.happy(a, T);   // 💗 다 끝내서 ^^ 발그레(정지 그림이면 늘 ^^)
+        setP(a, hp ? { view: "front", seated: 1, eyes: "h", mouth: "o", bl: 1 } : life({ view: "front", seated: 1, eyes: ph.blink ? "c" : "o", mouth: "o" })); put(a, F, sx, B - 6 - SEAT_UP, { dy: ph.bob ? -1 : 0 }); tagOn(a, true);
         setScreen("on"); hands(false, 0);
         return res;
       }
       /* 작업 중: 타이핑 + 코드 조각 + 소리 */
       const slow = f.s.health && f.s.health.level === "slow";
-      setP(a, { view: "front", seated: 1, eyes: ph.blink ? "c" : "o" }); put(a, F, sx, B - 6 - SEAT_UP, { dy: ph.bob ? -1 : 0 }); tagOn(a, true);
+      const fc = anim && !slow && LIFE.focus(a, T);   // 💗 가끔 집중: 실눈 + 혀 빼꼼
+      setP(a, fc ? { view: "front", seated: 1, eyes: "f", tg: 1 } : life({ view: "front", seated: 1, eyes: ph.blink ? "c" : "o" })); put(a, F, sx, B - 6 - SEAT_UP, { dy: ph.bob ? -1 : 0 }); tagOn(a, true);
       const owlN = f.animal === "owl" && HABIT.night && anim;   // 🦉 밤엔 타자가 빨라짐(#85)
       setScreen("type", owlN ? T * 1.8 : T); hands(true, owlN ? Math.floor(T * 14) % 2 : ph.ty);
       if (slow) { cup(true, "💧"); sty(fl.sweat, "left", (sx + 26) + "px"); sty(fl.sweat, "top", Math.round(B - 6 - SEAT_UP - a.h + 6 + ((T * 2) % 1) * 4) + "px"); sty(fl.sweat, "opacity", Math.floor(T * 2) % 2 ? "1" : ".5"); }
@@ -7216,9 +6594,10 @@ C.registerMode({
     /* 🙈 손에 든 가방·커피(직원 요소 안의 도트 이미지). 손 높이는 캐릭터 팔 위치(ch.arm.y)에서 */
     function nxCarry(a, name, flip, swing, pop, front) {
       if (!a.nxBag) { a.nxBag = mkEl("img", "nxp", a.el); a.nxCup = mkEl("img", "nxp", a.el); [a.nxBag, a.nxCup].forEach((e, k) => { const s = nxPix(doc, k ? "cup" : "bag", 4); e.src = s.url; e.alt = ""; e.draggable = false; e.style.width = s.w + "px"; e.style.height = s.h + "px"; }); }
-      sty(a.nxBag, "display", name === "bag" ? "block" : "none"); sty(a.nxCup, "display", name === "cup" ? "block" : "none");
+      if (name === "water" && !a.nxWat) { a.nxWat = mkEl("img", "nxp", a.el); const s = nxPix(doc, "water", 4); a.nxWat.src = s.url; a.nxWat.alt = ""; a.nxWat.draggable = false; a.nxWat.style.width = s.w + "px"; a.nxWat.style.height = s.h + "px"; }   // 🏢 정수기 종이컵(처음 쓸 때 만듦)
+      sty(a.nxBag, "display", name === "bag" ? "block" : "none"); sty(a.nxCup, "display", name === "cup" ? "block" : "none"); if (a.nxWat) sty(a.nxWat, "display", name === "water" ? "block" : "none");
       if (!name) return;
-      const e = name === "bag" ? a.nxBag : a.nxCup, s = nxPix(doc, name, 4), legs = a.pose.includes('"seated":1') ? 0 : a.ch.legs.s.length;
+      const e = name === "bag" ? a.nxBag : name === "water" ? a.nxWat : a.nxCup, s = nxPix(doc, name, 4), legs = a.pose.includes('"seated":1') ? 0 : a.ch.legs.s.length;
       const hy = (a.ch.arm.y + 2) * S + (a.h - (a.ch.rows.length + legs + 2) * S), cx = a.w / 2 + (front ? 0 : (flip ? -1 : 1) * 30);
       sty(e, "left", Math.round(cx - s.w / 2) + "px"); sty(e, "top", Math.round(name === "bag" ? hy - (front ? 4 : 12) : hy - s.h - 2) + "px");
       sty(e, "transform", `${pop != null && pop < 1 ? `scale(${pop.toFixed(2)}) ` : ""}rotate(${(swing || 0).toFixed(1)}deg)`);
@@ -7309,7 +6688,7 @@ C.registerMode({
       const rest = m => dn(m) && !dlvOf(m);   // 자리: 일하는 아기·봉투 전달 중인 아기 먼저(4명+에서도 끝낸 아기가 건네기 전에 밀려나지 않게)
       const show = mem.slice().sort((p, q) => rest(p) - rest(q) || p.j - q.j).slice(0, 3).sort((p, q) => p.j - q.j);   // 일하는 아기 먼저 자리에
       const nB = show.length;
-      while (a.babies.length < nB) a.babies.push(Object.assign(mkActor(BYID[f.animal], { prov: f.pk, baby: 1, scale: SB, label: "#" + (a.babies.length + 1), color: "#ff8a3d" }), { psid: f.sid }));   // psid: 🎰 부모 액세서리
+      while (a.babies.length < nB) a.babies.push(Object.assign(mkActor(BYID[f.animal], { prov: f.pk, baby: 1, scale: SB, label: "#" + (a.babies.length + 1), color: "#ff8a3d" }), { psid: f.sid, bk: a.babies.length }));   // psid: 🎰 부모 액세서리 · bk: 💗 아기마다 다른 깜빡 박자
       const live = show.filter(m => !dn(m)), sp = live.length ? live[Math.floor(T / 3) % live.length] : null, talk = anim && (T % 3) < 2.6;
       const yw = Tm && anim ? WB.yawn(Tm, tc) : null;
       let top = B - 60, stallN = 0;
@@ -7323,7 +6702,8 @@ C.registerMode({
         const ag = m.a, d = dn(m), just = d && anim && tc - m.doneAt < .9, stall = !d && ag.health && ag.health.level === "stall";
         const speaking = talk && sp === m && !stall, yawning = yw === m;
         if (stall) stallN++;
-        setP(b, { view: "front", seated: 1, eyes: stall || yawning || (d && !just) ? "c" : ph.blink ? "c" : "o", mouth: just || speaking || yawning ? "o" : "", arms: just ? "u" : speaking ? "r" : "" });
+        const hb = d && !just && !stall && !yawning;   // 💗 끝낸 아기는 ^^ 발그레 · 일하는 아기는 새싹 살랑 + 제 박자로 깜빡
+        setP(b, { view: "front", seated: 1, eyes: hb ? "h" : stall || yawning ? "c" : anim && LIFE.blink(b, T) ? "c" : "o", mouth: just || speaking || yawning ? "o" : "", arms: just ? "u" : speaking ? "r" : "", bl: hb ? 1 : 0, sp: anim && !d && Math.floor((T + LIFE.h(b) % 13 / 10) / 1.3) % 2 ? 1 : 0 });
         tagOn(b, true); txt(b.tag, stall ? "💤" : d ? "✓" : "#" + (m.j + 1)); sty(b.tag, "background", d ? "#1f9a5a" : "#ff8a3d");
         const x = 430 + k * 88;
         /* ✉️ 결과 봉투: 이 창이 끝나는 걸 본 아기(doneAt > 0)만 — ✓ 깡충 뒤 보드 앞 부모에게 가서 건네고 돌아옴 */
@@ -7381,7 +6761,7 @@ C.registerMode({
       w.el = mkEl("div", "b wbx", F, { left: "33px", top: "31px", width: "214px", height: "78px", zIndex: 5, overflow: "hidden" });
       bx(F, 350, B - 22, 270, 10, T.deskTop, "#4a3560", 9); bx(F, 356, B - 13, 258, 13, T.desk, "#4a3560", 9);
       w.dbox = mkEl("div", "b", F, { left: "372px", top: (B - 34) + "px", zIndex: 10 });
-      w.clock = mkEl("div", "b", F, { left: (owned("frame") ? 342 : 300) + "px", top: "26px", width: "30px", height: "30px", borderRadius: "50%", background: "#fff", border: "3px solid #4a3560", zIndex: 3 });
+      w.clock = mkEl("div", "b", F, { left: "300px", top: "26px", width: "30px", height: "30px", borderRadius: "50%", background: "#fff", border: "3px solid #4a3560", zIndex: 3 });
       [[11, 0, 3, 3], [21, 11, 3, 3], [11, 21, 3, 3], [0, 11, 3, 3]].forEach(([x, y, ww, hh]) => box(w.clock, x, y, ww, hh, "#9a8cb0"));   // 눈금 12·3·6·9
       w.hand = box(w.clock, 11, 3, 3, 11, "#2e2040", { transformOrigin: "1px 11px" }); box(w.clock, 11, 11, 3, 3, "#d23a4a");
       w.pb = mkEl("div", "bub", F, { left: "392px", top: "8px", zIndex: 30 });   // 부모 한마디("어, 잉크가…" · "회의 끝! 👏") — 층 위로 잘리지 않게 머리 오른쪽 위
@@ -7399,7 +6779,7 @@ C.registerMode({
       sty(w.pb, "display", "none");
       if (!Tm) { html(w.el, ""); sty(w.cap, "display", "none"); w.mks.forEach(e => sty(e, "display", "block")); html(w.dbox, ""); return; }
       html(w.el, WB.render([{ T: Tm, x: 3, w: 208, mode: "full" }], tc, { lh: 15, pt: 2, sc: 3, big: 1, H: 78, still, hide: cfg.hideText, en: ctx.lang === "en",
-        lab: () => ({ em: EMO[f.animal], fl: (nSess + 1 - i) + "F", proj: f.s.project }) }));
+        lab: () => ({ em: EMO[f.animal], fl: (nSess + 2 - i) + "F", proj: f.s.project }) }));
       /* 받침대: 팀 잉크 마커만 손에(빠짐) */
       const on = Tm.ee == null || tc < Tm.ee;
       [Tm.ink, Tm.ink === "#d23a4a" ? "#2a62c9" : "#d23a4a", "#2e2040"].forEach((c, k) => { sty(w.mks[k], "background", c); sty(w.mks[k], "display", k === 0 && on && tc >= Tm.t0 + .4 ? "none" : "block"); });
@@ -7469,8 +6849,7 @@ C.registerMode({
     /* ---------- 데이터 → 모델 → 보상 ---------- */
     const lastActTs = new Map(), prevStall = new Map(), askSince = new Map(), askGuess = new Set();
     let lastTick = 0, okRun = 0, startedAt = ctx.now();
-    const totalDones = () => Object.values(sv.dones).reduce((t, n) => t + n, 0);
-    const lvOf = () => 1 + Math.floor(Math.sqrt(totalDones() / 2));
+    const lvOf = () => 1 + Math.floor(Math.sqrt(sv.doneN / 2));   // 줄지 않는 누적 완료 수(#195) — 오래된 세션 기록이 지워져도 Lv가 내려가지 않음
     const lvEmp = n => { const lv = 1 + Math.floor(Math.sqrt(n)); const lo = (lv - 1) ** 2, hi = lv * lv; return { lv, pct: Math.round((n - lo) / (hi - lo) * 100) }; };
     const prune = (o, max) => { const k = Object.keys(o); if (k.length > max) k.slice(0, k.length - max).forEach(x => delete o[x]); };
 
@@ -7482,7 +6861,7 @@ C.registerMode({
       let amt = earnOf(s), bonus = false;
       const tk = s.tokens && s.tokens.total;                   // 토큰을 많이 쓴다고 보상은 없다. 평소보다 적게 썼을 때만 +5
       if (tk > 0) { if (sv.tok.n >= 3 && tk < sv.tok.avg) { amt += 5; bonus = true; } sv.tok.avg = (sv.tok.avg * sv.tok.n + tk) / (sv.tok.n + 1); sv.tok.n = Math.min(sv.tok.n + 1, 60); }
-      sv.funds += amt; sv.earned += amt; sv.day.earned += amt; sv.dones[f.sid] = (sv.dones[f.sid] || 0) + 1; prune(sv.dones, 200);
+      wallet.earn(amt); sv.dones[f.sid] = (sv.dones[f.sid] || 0) + 1; sv.doneN++; prune(sv.dones, 200);
       const a = actors.get(f.sid);
       if (a) { a.launchStart = tc; a.launchUntil = tc + 4.5; fx = { sid: f.sid, amt, big, base: EARN.done, bonus: amt - (bonus ? 5 : 0) - EARN.done, tok: bonus }; }
       dcB.earn(f, amt, tc);   // 🎨 자금 옆 +n · 시든 화분에 물
@@ -7502,7 +6881,7 @@ C.registerMode({
       const r = fastReply(Math.max(0, (f.s.since || 0) - at), Number.isInteger(sv.combo) && sv.combo > 0 ? sv.combo : 0);   // 끝 = 다시 working이 된 시각(동기화 지연과 무관)
       sv.combo = r.n;
       if (r.amt) {
-        sv.funds += r.amt; sv.earned += r.amt; sv.day.earned += r.amt;
+        wallet.earn(r.amt);
         dcB.float(r.amt);
         const combo = r.n > 1 ? ` 🔗×${r.n}` : "";
         qfx = { sid: f.sid, t0: tc, txt: X(`👍 빠르다!${combo} +${r.amt}`, `👍 Quick!${combo} +${r.amt}`) };
@@ -7517,7 +6896,7 @@ C.registerMode({
       const floors = model.floors, tc = clockT();
       const askers = floors.filter(f => f.kind === "ask").sort((a, b) => a.s.since - b.s.since);
       if (visitor) { const a = actors.get(visitor), fv = floors.find(f => f.sid === visitor); if (!a || !fv) visitor = null; else if (fv.kind !== "ask" && a.loc === "home" && !a.moving) visitor = null; }
-      if (!visitor && askers.length && ![...actors.values()].some(a => a.loc === "boss" || a.loc === "car")) { visitor = askers[0].sid; actors.get(visitor).askAt = tc; }
+      if (!visitor && askers.length && ![...actors.values()].some(a => !a.hq && (a.loc === "boss" || a.loc === "car"))) { visitor = askers[0].sid; actors.get(visitor).askAt = tc; }
       actors.forEach((a, sid) => { a.goal = sid === visitor && floors.some(f => f.sid === sid && f.kind === "ask") ? "boss" : "home"; });
     }
 
@@ -7530,7 +6909,7 @@ C.registerMode({
       const list = st.sessions.map(s => classify(s, st, now));
       wbT.sweep(tc);
       list.sort((a, b) => a.rank - b.rank || (a.kind === "ask" ? a.s.since - b.s.since : 0) || (a.sid < b.sid ? -1 : a.sid > b.sid ? 1 : 0));
-      const floors = list.slice(0, MAXF);
+      const floors = list.slice(0, maxF());
       model = { floors, more: list.length - floors.length, st, all: list };
       nSess = Math.max(1, floors.length);
       floorIdx = new Map(floors.map((f, i) => [f.sid, i]));
@@ -7578,7 +6957,7 @@ C.registerMode({
         const hr = String(Math.floor(now / 3600)), b = sv.rep[hr] || (sv.rep[hr] = [0, 0]); b[1] += dt; if (ok) b[0] += dt;
         Object.keys(sv.rep).forEach(k => { if (+k < Math.floor(now / 3600) - 24) delete sv.rep[k]; });
       }
-      if (ok) { okRun += dt; sv.paceSecs += dt; while (sv.paceSecs >= 3600) { sv.paceSecs -= 3600; sv.funds += 10; sv.earned += 10; sv.day.earned += 10; pushLog("⭐", X("페이스 준수 1시간 · +10", "On pace for an hour · +10")); } saveSoon(); }
+      if (ok) { okRun += dt; sv.paceSecs += dt; while (sv.paceSecs >= 3600) { sv.paceSecs -= 3600; wallet.earn(10); pushLog("⭐", X("페이스 준수 1시간 · +10", "On pace for an hour · +10")); } saveSoon(); }
       else if (valid) okRun = 0;
       if (sv.day.d !== ymd()) sv.day = { d: ymd(), earned: 0 };
       /* 사장님께 질문하러 가는 직원은 한 번에 한 명 */
@@ -7598,7 +6977,7 @@ C.registerMode({
       dcB.read(floors, tc, firstSync);   // 🎨 층(프로젝트)이 보임 → 창고 복원·시듦 · 7일 안 온 층은 창고로
       gaB.read(floors);   // 🎰 직원(프로젝트 + 프로바이더) → 착용 액세서리
       evB.read();   // 🎲 만난 종류(다른 창이 쓴 것)
-      const sig = floors.map(f => f.sid + f.layout + (f.aib ? "w" : "")).join(",") + "|" + nSess + "|" + Object.keys(sv.shop).sort().join(",") + "|" + ctx.lang + "|" + dcB.sig();
+      const sig = floors.map(f => f.sid + f.layout + (f.aib ? "w" : "")).join(",") + "|" + nSess + "|" + ctx.lang + "|" + dcB.sig();
       if (sig !== buildSig) { buildSig = sig; build(); }
       if (moreEl) { moreEl.hidden = !model.more; txt(moreEl, X(`+${model.more}명 더`, `+${model.more} more`)); }
       renderHud(); renderSide();
@@ -7635,6 +7014,7 @@ C.registerMode({
       HUDQ.chip.hidden = !calling; setAge(HUDQ.chip, ageCls(longest));
       html(HUDQ.chip, `<span style="font-size:18px">${callers.every(it => it.kind === "permission") ? "🔑" : "❓"}</span>${calling} · ${lm >= 1 ? X(`최장 ${lm}분`, `longest ${lm}m`) : X("방금", "just now")}`);
       HUDQ.chip.title = X(`입력 대기 ${calling} · 가장 오래 기다린 질문 ${lm}분`, `${calling} waiting for input · longest ${lm}m`);
+      const zb = $('[data-act="zoom1"]'); txt(zb, "🔍"); zb.classList.toggle("on", !!cfg.zoom1); zb.title = cfg.zoom1 ? X("🔍 1배로 보는 중 · 누르면 창에 맞춤(0.5배까지, 넘치면 세로 스크롤)", "🔍 Viewing at 1× · click to fit the window (down to 0.5×, scroll if taller)") : X("🔍 1배로 크게 보기(가로·세로 스크롤)", "🔍 View at 1× (scroll both ways)"); zb.setAttribute("aria-pressed", String(!!cfg.zoom1));
       const sb = $('[data-act="sound"]'), qb = $('[data-act="quiet"]'), db = $('[data-act="dex"]');
       txt(sb, cfg.sound ? "🔊" : "🔈"); sb.classList.toggle("on", cfg.sound); sb.title = X("키보드 타자 소리 켜기/끄기", "Toggle keyboard typing sound");
       txt(qb, "🔇"); qb.classList.toggle("on", ctx.settings.quiet); qb.title = X("움직임과 소리를 꺼요", "Stop motion and sound");
@@ -7658,7 +7038,7 @@ C.registerMode({
       if (!pipApi) return;
       if (miniWin) { miniWin.close(); return; }
       let pw;
-      try { pw = await pipApi.requestWindow({ width: 282, height: 162 }); } catch (e) { win.console.warn("[studio] PiP 창을 열 수 없어요", e); return; }
+      try { pw = await pipApi.requestWindow({ width: MINI2.W, height: MINI2.H }); } catch (e) { win.console.warn("[studio] PiP 창을 열 수 없어요", e); return; }
       const base = pw.document.createElement("base");   // 상대 경로(core/core.css·modes/studio/mode.css)를 이 탭 기준으로
       base.href = win.location.href; pw.document.head.append(base);
       pw.document.title = "Waitscape Studio";
@@ -7689,7 +7069,7 @@ C.registerMode({
         return `<div class="card"><div class="th"><img alt="" src="${sp.url}" style="width:${sp.w}px;height:${sp.h}px"></div><div class="inf"><div class="r1"><span class="nm">${f.shiny ? "✨ " : ""}${esc(aName(f.animal))} <span style="color:${col}">· ${esc(f.pname)}</span></span><span class="role" style="background:${col}">${esc(roleOf(f.s))}</span><span style="margin-left:auto">Lv.${L.lv}</span></div><div class="xp"><i style="width:${L.pct}%"></i></div><div class="st">${esc(statusText(f, a))}</div></div></div>`;
       }).join("");
       if (!fl.length) cards = `<div class="none">${X("출근한 직원이 없어요. AI 코딩 세션을 켜면 동물 직원이 출근해요.", "Nobody is here yet. Start an AI coding session to hire your first animal.")}</div>`;
-      if (model.more) cards += `<div class="none">＋ ${X(`${model.more}명 더 있어요 (층은 최대 ${MAXF}개)`, `${model.more} more not shown (max ${MAXF} floors)`)}</div>`;
+      if (model.more) cards += `<div class="none">＋ ${X(`${model.more}명 더 있어요 (층은 최대 ${maxF()}개 · ⚙ 설정에서 바꿔요)`, `${model.more} more not shown (max ${maxF()} floors · change in ⚙ settings)`)}</div>`;
       setSec("emp", "", `<h3><span>👥 ${X("직원", "Staff")} (${model.all ? model.all.length : 0})</span><span>${X("Lv · 경험치", "Lv · XP")}</span></h3>${cards}`);
       const lg = logs.slice(0, 4).map((e, i) => `<div style="opacity:${1 - i * .15}"><b>[${esc(C.hms(e.t).slice(0, 5))}]</b> ${esc(e.icon)} ${esc(e.text)}</div>`).join("") || `<div class="none">${X("아직 기록이 없어요", "No activity yet")}</div>`;
       setSec("log", "", `<h3><span>📜 ${X("스튜디오 로그", "Studio log")}</span><span>⏱ ${esc(mmss(now - startedAt))}</span></h3><div class="log">${lg}</div>`);
@@ -7697,11 +7077,8 @@ C.registerMode({
       setSec("dex", "dexcard", "").onclick = openDex;
       const dcard = side.querySelector("[data-sec=dex]"); dcard.setAttribute("role", "button"); dcard.tabIndex = 0;
       html(dcard, `<div class="tx">📖 ${X("직원 도감", "Staff dex")}<small>${dc.sp}/${SP.length} · ✨${dc.sh} · <span title="${esc(X("🎲 랜덤 이벤트 · 만난 종류", "🎲 Random events · kinds met"))}" style="white-space:nowrap">🎲${evB.count()}/${EVT.KINDS.length}</span> · <span title="${esc(X("📔 목격 일지 · 처음 본 장면", "📔 Sightings · scenes seen"))}" style="white-space:nowrap">📔${spB.n()}/${spB.total()}</span></small></div><div class="ic">${SP.map(id => { const d = sv.dex[id] || {}, found = d.n || d.s, sp = sprite(doc, BYID[id], { view: "front", legs: "s", eyes: "o", sil: !found, shiny: !d.n && !!d.s, trim: 1 }, 2); return `<span><img alt="" src="${sp.url}" style="width:${sp.w}px;height:${sp.h}px">${d.s ? "<em>✨</em>" : ""}</span>`; }).join("")}</div>`);
-      const lv = lvOf();
-      setSec("shop", "", `<h3><span>🛒 ${X("상점 · 꾸미기", "Shop · decorate")}</span><span>💰 ${sv.funds.toLocaleString("en-US")}</span></h3><div class="shop">${SHOP.map(it => {
-        const own = owned(it.id), locked = lv < it.lv, afford = sv.funds >= it.p, nm = it.n[ctx.lang === "en" ? 1 : 0];
-        return `<button class="sb ${own ? "own" : locked || !afford ? "dis" : ""}" type="button" data-act="buy" data-id="${it.id}" ${own ? "disabled" : ""} title="${esc(locked ? X(`스튜디오 Lv.${it.lv}에 열려요`, `Unlocks at studio Lv.${it.lv}`) : "")}">${it.e} ${esc(nm)} <s>${own ? "✓" : locked ? "Lv." + it.lv : "💰" + (it.p >= 1000 ? (it.p / 1000).toFixed(it.p % 1000 ? 1 : 0) + "k" : it.p)}</s></button>`;
-      }).join("")}</div><button type="button" class="sb dcgo" data-act="decor">🎨 ${X("층마다 꾸미기 (프로젝트별 소품)", "Decorate floors (per project)")}</button><div class="tip">${X("꾸미기는 보기용이에요 (기능 없음). 자금은 작업을 잘 마치거나 한도를 아껴 쓸 때 쌓여요.", "Decor is for looks only. Funds grow when you finish work well and pace your limits.")}</div>`);
+      /* 🎨 꾸미기 바로가기(#197: 사장실 상점은 꾸미기로 합침 — 산 값은 SAVE.load에서 돌려줌) */
+      setSec("shop", "", `<h3><span>🎨 ${X("꾸미기", "Decorate")}</span><span>💰 ${sv.funds.toLocaleString("en-US")}</span></h3><button type="button" class="sb dcgo" data-act="decor">🎨 ${X("층 소품 · 간식 · 뽑기 소품", "Floor items · treats · gacha finds")}</button><div class="tip">${X("일을 마치면 자금이 쌓여요. 층 소품, 직원 간식, 1층 뽑기에 써요.", "Finishing work earns funds. Spend them on floor items, staff treats and the gacha on 1F.")}</div>`);
       const stallN = model.all ? model.all.filter(f => f.kind === "stall").length : 0, okMin = Math.floor(okRun / 60);
       setSec("res", "res", `<h3><span>🏆 ${X("오늘의 성과", "Today")}</span></h3><div class="log">
         <div>✅ ${X("완료", "Done")} <b>${st.done_today || 0}</b>${X("건", "")} · ${X("자금", "Funds")} <b>+${sv.day.earned}</b></div>
@@ -7731,11 +7108,12 @@ C.registerMode({
       ${spB.dexHtml()}
       <div class="set"><div><h4>⚙ ${X("설정 · 동물별 켜기/끄기", "Settings · animals on/off")}</h4><div class="chips">${SP.map(id => lk(id) ? `<button class="chip off lock" type="button" disabled aria-disabled="true" title="${esc(lockT)}">🔒 ${esc(aName(id))}</button>` : `<button class="chip ${on(id) ? "" : "off"}" type="button" data-act="animal" data-id="${id}">${EMO[id]} ${esc(aName(id))} ${on(id) ? "ON" : "OFF"}</button>`).join("")}</div>
         <h4 style="margin-top:8px">${X("모두 ○○로 고정", "Everyone is a …")}</h4><div class="chips"><button class="chip fx2 ${cfg.fixed ? "" : "on"}" type="button" data-act="fixed" data-id="">🎲 ${X("랜덤 (기본)", "Random")}</button>${SP.map(id => lk(id) ? `<button class="chip fx2 lock" type="button" disabled aria-disabled="true" title="${esc(aName(id) + " · " + lockT)}" aria-label="${esc(aName(id) + " · " + lockT)}">🔒</button>` : `<button class="chip fx2 ${cfg.fixed === id ? "on" : ""}" type="button" data-act="fixed" data-id="${id}" title="${esc(aName(id))}">${EMO[id]}</button>`).join("")}</div>
+        <h4 style="margin-top:8px">🏢 ${X("보이는 직원 층 수", "Staff floors shown")}</h4><div class="chips">${Array.from({ length: FLOORS_MAX - FLOORS_MIN + 1 }, (_, i) => FLOORS_MIN + i).map(k => `<button class="chip fx2 ${maxF() === k ? "on" : ""}" type="button" data-act="floorscfg" data-id="${k}" title="${esc(X(`직원 층을 ${k}개까지 보여요 · 세션이 더 많으면 질문·일하는 순으로 앞에서부터 · 미니 보기는 다시 열면 반영`, `Show up to ${k} staff floors · extra sessions are cut by priority · mini view updates when reopened`))}">${k}${k === MAXF ? X(" (기본)", " (default)") : ""}</button>`).join("")}</div>
         <h4 style="margin-top:8px">${X("효과", "Effects")}</h4><div class="chips"><button class="chip ${cfg.sound ? "" : "off"}" type="button" data-act="soundcfg">🔊 ${X("타자 소리", "Typing sound")} ${cfg.sound ? "ON" : "OFF"}</button><button class="chip ${cfg.frags ? "" : "off"}" type="button" data-act="fragcfg">{ } ${X("코드 조각", "Code bits")} ${cfg.frags ? "ON" : "OFF"}</button><button class="chip ${cfg.weather ? "" : "off"}" type="button" data-act="wxcfg" title="${esc(X("평소엔 달력 날씨(계절·날짜)예요. 켜면 주간 한도가 60%를 넘을 때 한도가 날씨를 정해요: 60% 구름 · 80% 비 · 90% 눈(옥상에 쌓임). 건물 밖 하늘과 창에만", "Normally the weather follows the calendar (season and date). Turn this on and the weekly limit takes over above 60%: 60% clouds · 80% rain · 90% snow on the roof. Sky and windows only"))}">🌦️ ${X("한도 날씨", "Limit weather")} ${cfg.weather ? "ON" : "OFF"}</button></div></div>
         <div><h4>🤫 ${X("화면 공유용", "For screen sharing")}</h4><div class="chips"><button class="chip ${cfg.hideText ? "" : "off"}" type="button" data-act="hidetext" title="${esc(X("켜면 회의 보드에 \"🤫 비밀 회의\"와 물결 낙서만 (✓는 그대로) · 층 이름표의 프로젝트도 숨김 · 미니 보기·퇴근 일보 카드도 같이", "Meeting boards show \"🤫 Secret meeting\" and squiggles (✓ stays), floor tags hide project names, mini view and daily report card too"))}">🤫 ${X("프로젝트·작업 문구 숨김", "Hide project & task text")} ${cfg.hideText ? "ON" : "OFF"}</button></div>
         ${drB.can ? `<h4 style="margin-top:8px">📋 ${X("퇴근 일보 · 고급: 퇴근 시각", "Daily report · advanced: clock-out time")}</h4><div class="chips">${[null, "17:00", "18:00", "18:30", "19:00", "20:00", "21:00"].map(t => `<button class="chip fx2 ${(cfg.offAt || null) === t ? "on" : ""}" type="button" data-act="offat" data-id="${t || ""}" title="${esc(t ? X(`${t}이 지나면 사장님이 일보를 들고 알려요(누르면 발표)`, `After ${t} the boss holds up the report (click to present)`) : X("기본: 오후에 45분 동안 조용하면 자동으로 알려요", "Default: notifies after 45 quiet minutes in the afternoon"))}">${t ? "⏰ " + t : X("끄기 (기본: 자동)", "Off (default: auto)")}</button>`).join("")}</div>
         <div class="chips" style="margin-top:6px"><button class="chip ${cfg.cardCheer ? "" : "off"}" type="button" data-act="cardcheer" title="${esc(X("AI가 MCP 보고로 남긴 칭찬 한마디(waitscape_status cheer)를 일보 카드·복사 텍스트의 사장님 말풍선에 넣어요. 공유용이라 기본은 꺼짐 · 🤫 숨김이 켜져 있으면 넣지 않아요", "Put the AI's cheer line (from MCP reports) in the boss bubble of the report card and copied text. Off by default since cards get shared; never with 🤫 on"))}">✍️ ${X("카드에 AI 한마디", "AI cheer on card")} ${cfg.cardCheer ? "ON" : "OFF"}</button></div>` : ""}</div></div>
-        <div class="roster"><h4>🎲 ${X("지금 출근 · 세션 ID → 해시 → 동물", "On duty · session ID → hash → animal")}</h4>${model.floors.map((f, i) => `<div><b>${nSess + 1 - i}F</b> #${esc(f.sid.slice(0, 4))} → ${f.shiny ? "✨ " : ""}${EMO[f.animal]} <b>${esc(aName(f.animal))}</b> · <span style="color:${PROV_COLOR[f.pk]};font-weight:900">${esc(f.pname)} ${ACC_NAME[f.pk][ctx.lang === "en" ? 1 : 0]}</span></div>`).join("") || `<div>${X("아직 없음", "Nobody yet")}</div>`}<div>🍼 ${X("서브에이전트 = 부모 동물의 아기 버전", "Sub-agent = baby version of its parent")}</div></div></div>
+        <div class="roster"><h4>🎲 ${X("지금 출근 · 세션 ID → 해시 → 동물", "On duty · session ID → hash → animal")}</h4>${model.floors.map((f, i) => `<div><b>${nSess + 2 - i}F</b> #${esc(f.sid.slice(0, 4))} → ${f.shiny ? "✨ " : ""}${EMO[f.animal]} <b>${esc(aName(f.animal))}</b> · <span style="color:${PROV_COLOR[f.pk]};font-weight:900">${esc(f.pname)} ${ACC_NAME[f.pk][ctx.lang === "en" ? 1 : 0]}</span></div>`).join("") || `<div>${X("아직 없음", "Nobody yet")}</div>`}<div>🍼 ${X("서브에이전트 = 부모 동물의 아기 버전", "Sub-agent = baby version of its parent")}</div></div></div>
       <div class="note">💡 ${X("도감에는 처음 출근한 날만 기록해요 · 설정에서 꺼 둔 동물도 도감 기록은 그대로 · 👑 사장님 햄찌는 고정 마스코트 · 같은 세션은 항상 같은 동물이에요 (해시가 같으니까요). 소리·코드 조각은 회의 모드나 탭이 숨겨졌을 때 자동으로 멈춰요.", "The dex only records the first day. Disabled animals keep their record. The boss hamster is a fixed mascot. The same session is always the same animal (same hash). Sound and code bits stop automatically in quiet mode or when the tab is hidden.")}</div>`;
     }
     function openDex() { renderDex(); dexEl.classList.add("on"); const x = dexEl.querySelector('[data-act="dexclose"]'); if (x) x.focus(); }
@@ -7748,28 +7126,36 @@ C.registerMode({
       const act = b.dataset.act, id = b.dataset.id;
       if (dcB.on() && (act === "poke" || act === "jump" || act === "term")) return;   // 🎨 꾸미기 중엔 👆 반응·세션 이동을 쉼
       if (act === "mini") openMini();
-      else if (act === "decor") dcB.tap("dc-toggle", b);
+      else if (act === "decor") { side.classList.remove("on"); dcB.tap("dc-toggle", b); }   // 좁은 창: 열린 패널(z 150)이 꾸미기 판(z 80)을 덮지 않게 닫고 엶
       else if (act.startsWith("ga-")) gaB.tap(act, b);   // 🎰 뽑기 판 · 👒 착용
       else if (act.startsWith("dc-")) dcB.tap(act, b);   // 🎨 층 탭·칸·소품 카드·옮기기·되팔기
+      else if (act === "edgeask") { const th = dcB.trayH(); view.scrollTo({ top: Math.max(0, +b.dataset.y - th - (view.clientHeight - th) / 2), behavior: animOn() ? "smooth" : "auto" }); }   // 꾸미기 판 아래 보이는 곳 가운데 · 움직임 줄이기·🤫 회의 모드면 바로   // ❓ 그 층이 화면 가운데로
+      else if (act === "zoom1") { cfg.zoom1 = !cfg.zoom1 || undefined; saveCfg(); zoomCenter = true; layout(); renderHud(); if (!animOn()) staticDraw(); }
       else if (act === "sound") { cfg.sound = !cfg.sound; saveCfg(); renderHud(); if (cfg.sound) ctx.audio(); }
       else if (act === "quiet") ctx.settings.setQuiet && ctx.settings.setQuiet(!ctx.settings.quiet);
+      else if (act === "m2big") ctx.api.showMain();   // 📌 미니 보기 2: 큰 창으로
+      else if (act === "m2close") win.close();
+      else if (act === "m2dot") { const i = model.floors.findIndex(f => f.sid === b.dataset.sid); if (i >= 0) { cam.up = FL.length - 1 - i; cam.cx = null; cam.hold = clockT() + MINI2.HOLD; camApply(); } }   // 위 줄 점 = 그 층 보기
       else if (act === "dex") openDex();
       else if (act === "dexclose") closeDex();
       else if (act === "side") side.classList.toggle("on");
       else if (act === "poke") { if (!drB.active() && !trB.blockPoke(b.dataset.pk)) pkB.tap(b, e); }   // 👆 클릭 반응 (일보 연출 중 · 🍖 회식 간 직원의 층 자리는 쉼)
       else if (act.startsWith("tr-") || act.startsWith("dn-")) trB.tap(act, b);   // 🍩 간식 사기 · 🍖 회식 가기 · 정지 장면 카드 닫기
-      else if (act.startsWith("dr-")) drB.tap(act);   // 📋 퇴근 일보
+      else if (act.startsWith("dr-")) {   // 📋 퇴근 일보 — 미니에선 큰 화면에 카드를 열어 달라고 신호(drOpen)만
+        if (!mini) drB.tap(act);
+        else if (act === "dr-open") { const n = drB.notice(); if (n) { try { ctx0.store.set("drOpen", JSON.stringify({ kind: n.kind, day: n.day, t: Date.now() })); } catch {} if (ctx.api.showMain) ctx.api.showMain(); } }
+      }
       else if (act === "offat") { cfg.offAt = id || null; saveCfg(); renderDex(); drB.poll(); }
       else if (act === "term") { if (canTerm) Promise.resolve(ctx.api.openTerminal(b.dataset.sid)).catch(() => {}); }
       else if (act === "jump") { if (!drB.active()) pkB.jump(b.dataset.sid); }   // 🖥️ 층 이름표·단계 명패 → 그 세션 (모니터는 POKE 반응만)
       else if (act === "update") { if (ctx.core.update) ctx.core.update.open(); }
       else if (act === "nxdoor") { NX.ring(clockT()); if (soundOk() && cfg.sound) PK.play(ctx.audio(), "bell"); if (!animOn()) staticDraw(); }   // 🙈 현관 종(깨알)
-      else if (act === "buy") { const it = SHOP.find(x => x.id === id); if (it && !owned(id) && sv.funds >= it.p && lvOf() >= it.lv) { sv.funds -= it.p; sv.shop[id] = 1; saveSoon(); pushLog("🛒", X(`${it.n[0]} 구입! (보기용)`, `Bought ${it.n[1]}!`)); sync(); } }
       else if (act === "animal") { if (!SP.includes(id) || hire.lockedReal(id)) return;   // 🔒 잠긴 동물은 못 고름
         const i = cfg.animals.indexOf(id), onN = cfg.animals.filter(a => SP.includes(a) && !hire.lockedReal(a)).length;
         if (i >= 0) { if (onN > 1) cfg.animals.splice(i, 1); } else cfg.animals.push(id); saveCfg(); buildSig = ""; sync(); renderDex(); }
       else if (act === "fixed") { if (id && (!SP.includes(id) || hire.lockedReal(id))) return; cfg.fixed = id || null; saveCfg(); buildSig = ""; sync(); renderDex(); }
       else if (act === "soundcfg") { cfg.sound = !cfg.sound; saveCfg(); renderHud(); renderDex(); if (cfg.sound) ctx.audio(); }
+      else if (act === "floorscfg") { const k = +id; if (!(k >= FLOORS_MIN && k <= FLOORS_MAX)) return; cfg.floors = k === MAXF ? undefined : k; saveCfg(); buildSig = ""; sync(); renderDex(); }
       else if (act === "fragcfg") { cfg.frags = !cfg.frags; saveCfg(); renderDex(); }
       else if (act === "wxcfg") { cfg.weather = !cfg.weather; saveCfg(); renderDex(); renderHud(); if (!animOn()) staticDraw(); }
       else if (act === "cardcheer") { cfg.cardCheer = !cfg.cardCheer; saveCfg(); renderDex(); }
@@ -7796,17 +7182,18 @@ C.registerMode({
     ctx.listen(doc, "visibilitychange", ensureLoop);
     if (rm.addEventListener) ctx.listen(rm, "change", ensureLoop);
     if (doc.fonts && doc.fonts.addEventListener) ctx.listen(doc.fonts, "loadingdone", () => { fontGen++; });   // 층 이름표 맞춤(#64) 다시 잼
-    ctx.on("settings", () => { buildSig = ""; sync(); renderHud(); ensureLoop(); });
+    ctx.on("settings", () => { buildSig = ""; sync(); renderHud(); if (mini && ctx.state) renderMiniHud(); ensureLoop(); });
     ctx.on("update", () => sync());   // 새 버전 알림(사장님 말풍선)
-    ctx.every(1000, () => { pkB.reload(); drB.tick(); renderHud(); if (ctx.state) renderSide(); flush(); layout(); if (!animOn() && FL.length) staticDraw(); });
+    ctx.every(1000, () => { pkB.reload(); drB.tick(); if (!mini) { gaB.poll(); renderHud(); if (ctx.state) renderSide(); } else if (ctx.state) renderMiniHud(); flush(); layout(); if (!animOn() && FL.length) staticDraw(); });
 
     sync();
     if (!FL.length) { buildSig = "init"; build(); renderHud(); renderSide(); }
     if (ctx.nunchi && ctx.nunchi.phase === "plain") nxHide();   // 🙈 눈치 화면이 덮은 채로 올라옴(다시 켠 앱·모드 전환)
+    if (mini && ctx.state) renderMiniHud();   // 📌 위 줄을 첫 1초 비우지 않게(눈치로 숨긴 뒤라 소식 줄도 숨김 유지)
     ensureLoop();
     return {
-      update() { sync(); },
-      unmount() { flush(); if (NX.res) { NX.res(); NX.res = null; } },   // 퇴장 연출 중 다른 모드로 바뀌면 코어가 기다리지 않게
+      update() { sync(); if (mini && ctx.state) renderMiniHud(); },
+      unmount() { flush(); if (mini) doc.documentElement.classList.remove("stu-lobby"); if (NX.res) { NX.res(); NX.res = null; } },   // 퇴장 연출 중 다른 모드로 바뀌면 코어가 기다리지 않게
       /* 🙈 눈치 모드 훅(core/nunchi.js): leave → Promise(다 나가면) | null(블라인드만) · hide · arrive { long, say } */
       nunchi(ev, o) { if (ev === "leave" || ev === "hide") trB.stop(); return ev === "leave" ? nxLeave() : ev === "hide" ? nxHide() : ev === "arrive" ? nxArrive(o || {}) : null; },
       nunchiOrder: () => model.floors.map(f => f.sid),   // 눈치 화면 표 = 층 순서(맨 위층부터)

@@ -6,9 +6,21 @@
    ?upd=1(새 버전 0.7.0 있음 — 배너·미니 보기 🎁 · [지금 업데이트]는 내려받기 42%에서 멈춤) · ?just=1(방금 이 버전으로 올린 뒤 「올랐어요」 카드)
    ?askkind=permission|question(질문 세션의 종류 · permission이면 note = 허락받을 도구 설명) · ?guess=1(그 질문이 추정) · ?hooks=partial(훅 일부만 등록 → 재설치 안내 창, #120)
    ?inbox=1(관제 인박스: 🔑 권한(cmux 세션) · ❓ 질문 · 💤 멈춤 · ✉️ 확인 안 한 완료 2 — 다음 칩·눈치·업무 모드 "다음에 볼 것") · ?inbox=2(질문 없이 멈춤 1 · 완료 4 — 전광판·결재함) · 두 장면 모두 🧪 테스트 통과·실패 완료 하나씩
-   ?nunchi=1(🙈 눈치 모드로 시작) · ?m=work(모드 덮어쓰기 — --extra는 mode=studio가 앞에 붙으므로) */
+   ?nunchi=1(🙈 눈치 모드로 시작) · ?nxlong=1(눈치 모드 긴 연출 — B 키로 퇴근·출근) · ?m=work(모드 덮어쓰기 — --extra는 mode=studio가 앞에 붙으므로)
+   ?seed=shop(스튜디오 상점·꾸미기 저장 fixture, #197: 자금 4,200 · Lv.5 · 사장실 화분·커피머신(옛 상점) · 2F 사장실 사옥 소품 4개 · 1F 로비 소파·정수기·시계 · 뽑기 5종·🧩 조각 7·⭐ 천장 31/40 · waitscape 층 포스터·화분·선인장 · api-server 층 러그 — 열 때마다 덮어씀) */
 (() => {
   const q = new URLSearchParams(location.search);
+  if (q.get("seed") === "shop") try {
+    const now = Math.floor(Date.now() / 1000), ns = "mode:studio:";
+    localStorage.setItem(ns + "save", JSON.stringify({ funds: 4200, earned: 30000, dones: { "1d18e2": 20, "4ddee2": 12, "8bbce2": 8 }, doneN: 40, shop: { plant: 1, coffee: 1 } }));
+    localStorage.setItem(ns + "decor", JSON.stringify({ v: 1, fl: {
+      waitscape: { s: { W1: "poster", F1: "plant", D1: "cactus" }, at: { W1: now - 86400, F1: now - 3 * 86400, D1: now - 3600 }, seen: now },
+      "api-server": { s: { F2: "rug" }, at: { F2: now - 86400 }, seen: now },
+      ":boss": { s: { W1: "of_portrait", W2: "of_motto", F1: "of_coffee", F2: "of_trophy" }, at: { W1: now - 86400, W2: now - 86400, F1: now - 3 * 86400, F2: now - 86400 }, seen: now },
+      ":lobby": { s: { W1: "clock", F1: "of_sofa", F2: "of_water" }, at: { W1: now - 86400, W2: now - 86400, F1: now - 86400, F2: now - 86400 }, seen: now } }, wh: {}, last: null, sp: "" }));
+    localStorage.setItem(ns + "gacha", JSON.stringify({ v: 1, own: { cone: { n: 3, t: now - 9e4 }, ribbon: { n: 2, t: now - 8e4 }, phones: { n: 1, t: now - 7e4 }, ga_duck: { n: 4, t: now - 6e4 }, ga_globe: { n: 1, t: now - 5e4 } },
+      wear: {}, n: 11, spent: 1650, back: 0, last: null, pity: 31, sh: 7 }));   // 🧩 조각 7(흔함·드묾 하나 교환 가능) · ⭐ 전설까지 9번
+  } catch {}
   const ROLE = q.get("role") === "widget" ? "widget" : "main";
   const T0 = Date.now() / 1000;
   function mkState(now) {
@@ -21,6 +33,7 @@
     add("1d18e2", "waitscape", "claude", "working", { started: T0 - 1520, since: T0 - 1520, ctx: 87, activity: [{ icon: "✏️", text: "web/modes/studio/mode.js 수정", ts: now - 3 }] });
     add("4ddee2", "api-server", "codex", "working", { started: T0 - 760, since: T0 - 760, ctx: 54, activity: [{ icon: "⚡", text: "cargo test --workspace", ts: now - 2 }] });
     add("1000e2", "docs", "gemini", "done", { started: T0 - 562, since: T0 - 150, run: 412 });
+    if (q.has("many")) for (let i = 0; i < (+q.get("many") || 8); i++) add("7a" + String(i).padStart(4, "0"), "proj-" + (i + 1), ["claude", "codex", "gemini"][i % 3], "working", { started: T0 - 300 - i * 40, since: T0 - 300 - i * 40, ctx: 20 + i * 5 });   // ?many=N: 일하는 세션 N개 더(층 수 설정 #201)
     if (q.has("answer")) { const x = S.find(x => x.sid === "8bbce2"), qa = T0 + 2, an = qa + +q.get("answer"); Object.assign(x, now < qa ? { status: "working", since: T0 - 30 } : now < an ? { status: "needs_input", since: qa } : { status: "working", since: an }); }   // ?answer=N: 일하다 2초 뒤 질문 → N초 뒤 답함(N ≤ 60이면 ⚡ 빠른 답장)
     if (q.has("team")) {   // ?team=N: 1d18e2가 서브에이전트 3명과 회의 → #1이 페이지를 연 뒤 N초에 끝남(✉️ 결과 봉투 전달, 소수 가능) · &all=1이면 셋 다 N초 간격으로 끝남(만세까지)
       const x = S.find(x => x.sid === "1d18e2"), n = +q.get("team") || 3, all = q.has("all");
@@ -29,6 +42,7 @@
       x.agents = [ag(0, "스튜디오 봉투 연출 찾기", n), ag(1, "목업 장면 확인", all ? 2 * n : null), ag(2, "문서 갱신 위치", all ? 3 * n : null)];
       x.status = x.agents.some(a => a.status === "running") ? "agents" : "done";
     }
+    if (q.has("fin")) { const x = S.find(x => x.sid === "4ddee2"), at = T0 + +q.get("fin"); if (now >= at) Object.assign(x, { status: "done", since: at, run: 700 }); }   // ?fin=N: api-server가 N초 뒤 완료(🤝 층 너머 하이파이브)
     if (q.has("askkind")) { const x = S.find(x => x.sid === "8bbce2"), k = q.get("askkind"); x.ask = k; x.source = "hook"; if (k === "permission") x.note = "DB 마이그레이션 실행"; }   // #120 질문 종류
     if (q.has("guess")) Object.assign(S.find(x => x.sid === "8bbce2"), { confidence: "guess" });
     if (q.has("ask2")) Object.assign(S.find(x => x.sid === "4ddee2"), { status: "needs_input", since: T0 - 30, note: "테스트 먼저 돌려도 될까요?" });   // ?ask2=1: 질문 두 명(뒷사람은 자기 층에서 순서 대기)
@@ -60,7 +74,7 @@
   const UPD = q.has("upd") || q.has("just");
   const lang = q.get("lang") || "ko";
   const settings = { usageLookup: false, notify: { done: true, input: true, stall: true, memo: true }, quiet: false, langPref: lang, lang, autostart: false,
-    terminal: "auto", modes: {}, widget: false, hideProjects: [], hideBuiltin: true, activeOnly: true, recentMinutes: 30, updateCheck: false, nunchi: q.has("nunchi"), nunchiKey: "Control+KeyQ", nunchiLong: false, nunchiTheme: "system", nunchiGlobal: true, inboxKey: "Control+Shift+KeyN", inboxGlobal: true };
+    terminal: "auto", modes: {}, widget: false, hideProjects: [], hideBuiltin: true, activeOnly: true, recentMinutes: 30, updateCheck: false, nunchi: q.has("nunchi"), nunchiKey: "Control+KeyQ", nunchiLong: q.has("nxlong"), nunchiTheme: "system", nunchiGlobal: true, inboxKey: "Control+Shift+KeyN", inboxGlobal: true };
   const fire = (event, payload) => (L[event] || []).forEach(h => cbs[h] && cbs[h]({ event, payload }));
   setInterval(() => fire("state", mkState(Date.now() / 1000)), 1000);
   async function listModes() {

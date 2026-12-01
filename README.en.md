@@ -16,10 +16,10 @@
 
 </div>
 
-Waitscape is a desktop app that turns your AI coding agent sessions (Claude Code, Codex and more) into a **pixel-art office**. Each session becomes a staff member working on their own floor. When one has a question, they ride the elevator down to the boss (you) on the first floor. When they finish, they come to report. You can see who is doing what, and who is waiting on you, without watching your terminals.
+Waitscape is a desktop app that turns your AI coding agent sessions (Claude Code, Codex and more) into a **pixel-art office**. Each session becomes a staff member working on their own floor. When one has a question, they ride the elevator down to the boss (you) in the office. When they finish, they come to report. You can see who is doing what, and who is waiting on you, without watching your terminals.
 
 <div align="center">
-<img src="docs/assets/en/studio.gif" width="860" alt="Studio mode — animal staff working from their chairs, a penguin taking the elevator to ask a question, a meeting-room baby handing over a result envelope, a robot finishing a big job">
+<img src="docs/assets/en/studio.gif" width="860" alt="Studio mode — animal staff working from their chairs, a penguin taking the elevator to ask a question, a meeting-room baby handing over a result envelope, the boss office on 2F and the lobby on 1F">
 <br><sub>All sessions and projects shown are fake demo data. Korean is built in too.</sub>
 </div>
 
@@ -39,10 +39,10 @@ Waitscape is a desktop app that turns your AI coding agent sessions (Claude Code
 
 <table>
 <tr>
-<td width="44%" align="center"><img src="docs/assets/en/mini.gif" width="300" alt="Mini view — question close-up, back to work, rooftop celebration, report to the boss"></td>
-<td width="56%" valign="middle">
+<td colspan="2" valign="middle">
 <h3>📌 Mini view</h3>
-A tiny always-on-top "lobby camera". The big window hides and only this small one stays above your other apps. It watches the boss's office, and when something happens it goes to that floor. Questions get a close-up and a caption; big wins get fireworks on the roof and a report to the boss. When subagents spin up, it follows the elevator to the meeting room. Scroll or press ↑↓ to look around the floors yourself. Chairs and tiny details like naps, desk props and the night guard show up in the mini view too.
+A small 420×130 always-on-top window. The big window hides and only this small one stays above your other apps. It shows the same building as the big window, one floor at a time. It watches the boss's office; when someone comes down with a question it follows them to the elevator, and when someone finishes or a subagent meeting starts it shows that floor for a moment. The elevator shaft has a door on every floor, showing which floor the car is on and which way (▲▼) it's going. A black news line along the bottom briefly shows who just did what, and when there's no news it shows who is waiting for your answer. Scroll for floors and scroll sideways for the rest of a floor. All the tiny details from the big window show up in the mini view too.
+<p align="center"><img src="docs/assets/en/mini.gif" width="420" alt="Mini view — the camera following a penguin coming down with a question, the question bubble in the boss office, heading back after the answer, and the black news line at the bottom"></p>
 </td>
 </tr>
 <tr>
@@ -69,8 +69,8 @@ When the AI hands work to subagents, that floor turns into a meeting room. Baby 
 <tr>
 <td colspan="2" valign="middle">
 <h3>🔍 Tiny details</h3>
-Look closer at Studio and small things keep showing up. The boss sits in a red executive chair, the staff in blue office chairs, and the meeting-room babies in mint meeting chairs. Empty coffee cups pile up during long sessions, a jacket goes up on the wall hook, and papers stack up as the context fills. Hit 100, 500 and 1,000 tool calls and a flag pops up on the monitor; the robot plugs in a cable when its battery runs out. Staff waiting to ask a question start tapping their feet after a minute, and on Friday evenings everyone switches to Hawaiian shirts and a flower. Pigeons visit the window sills, a guard cat patrols at night, the boss's mug changes its slogan when you click it, and a cake appears on your install anniversary.
-<p align="center"><img src="docs/assets/en/details.png" width="860" alt="Tiny details — staff in their chairs, robot battery and charging cable, jacket on the wall hook, paper stacks, empty coffee cups, 500-tool flags, streak calendars, Friday hibiscus, anniversary cake and the boss's mug"></p>
+Look closer at Studio and small things keep showing up. The boss sits in a red executive chair, the staff in blue office chairs, and the meeting-room babies in mint meeting chairs. Empty coffee cups pile up during long sessions, a jacket goes up on the wall hook, and papers stack up as the context fills. Hit 100, 500 and 1,000 tool calls and a flag pops up on the monitor; the robot plugs in a cable when its battery runs out. Every staff member blinks at their own pace and has a habit, like sniffing or perking up their ears. They stick their tongue out when focused, blush ^^ when they finish, and break into a sweat when stuck for long. Finish a job and a neighbor's hand pokes through the ceiling for a high five, cookies get shared with the floor above, and yawns spread from floor to floor. Staff waiting to ask a question start tapping their feet after a minute, and on Friday evenings everyone switches to Hawaiian shirts and a flower. Pigeons visit the window sills, a spider dangles from the ceiling, and a ladybug walks across a monitor. At night moths circle the lamp and a guard cat patrols; on rainy days a snail climbs the plant pot, and planes and hot-air balloons drift past the window (and, very rarely at night, a UFO). The boss's mug changes its slogan when you click it, and a cake appears on your install anniversary.
+<p align="center"><img src="docs/assets/en/details.png" width="860" alt="Tiny details — a hand poking through the ceiling for a high five with the robot (Slap!), the otter passing a cookie to the floor above, spiders dangling from the ceiling and ladybugs on monitors, snails by the plant pots, jacket on the wall hook, paper stacks, empty coffee cups, streak calendars, Friday hibiscus, anniversary cake and the boss's mug"></p>
 </td>
 </tr>
 </table>
@@ -99,15 +99,16 @@ Besides Studio there are 🐹 Hamster, 🏟️ Scoreboard, 🪐 Orbit, 💼 Work
 | To do this | Use |
 |---|---|
 | Go mini | Studio's **📌 Mini view** button · **⌘2** (Windows **Ctrl+2**) · menu bar (tray) · window right-click |
-| Back to the big window | **⤢** (shows on hover) · **⌘2** (Windows **Ctrl+2**) · right-click menu · Dock icon (macOS) · menu bar (tray) "Full Window" |
-| Look around the floors | Wheel or trackpad (one floor at a time) · ▲▼ (on hover) · **↑↓** keys · status dots at the top · the "Next" chip |
+| Back to the big window | **⤢** in the top bar · **⌘2** (Windows **Ctrl+2**) · right-click menu · Dock icon (macOS) · menu bar (tray) "Full Window" |
+| Look around the floors | Wheel or trackpad (one floor at a time) · **↑↓** keys · status dots in the top bar · sideways scroll or Shift+wheel (rest of the floor) |
 | Go to the next session | **N** (skip with **Shift+N**) — see 📥 Up next below |
 | Back to the auto camera | **Esc**, or leave it alone for 10 seconds |
 
 - You see either the big window or the mini view, never both. If you quit in the mini view, the next launch starts there too.
-- The "Next" chip uses the same order as 📥 Up next (🔑 permission → ❓ question → 💤 stall → ✉️ unseen done). Click it to go to that floor; it counts as seen.
-- The **🎥Cut / 🎥Pan** button (on hover) picks how the camera moves between floors (cut = quick jump, pan = glide up and down).
-- Click a floor's name tag chip to jump straight to that session's terminal (app).
+- Click a floor's name tag to jump straight to that session's terminal (app).
+- The window is fixed at 420×130. Scroll sideways for the rest of the floor; the elevator stays on the right. In the app, press on an empty spot and drag a little to move the window (in a browser PiP window, dragging scrolls the floor instead).
+- The black line at the bottom shows new news (arrivals, finished work, questions) for 12 seconds; when there's none it shows who is waiting for your answer and for how long. It hides in 🙈 low-profile mode or when 🤫 hide project and task text is on.
+- Clicking the 🎰 capsule machine on the 1st floor opens the big window with the capsule panel.
 - In 📌 Pocket mode, the pin button that floats it on top is the mini view (app; a PiP window in the browser). The widget expands by itself when input is needed.
 
 ### 📥 Up next
@@ -119,7 +120,7 @@ With several sessions open, Waitscape lines up the sessions that need your hands
 | Go to the first session | **N** in a Waitscape window — sessions opened in cmux, Orca or VS Code jump straight there. For others it tells you which session it is |
 | While using another app | **⌃⇧N** (Windows **Alt+Shift+N**) — works even when the window is hidden. Sessions it can't jump to show up as an OS notification. Change or turn it off in Settings → General → 📥 Up next |
 | Skip | **Shift+N** — it comes back with a new question or the next time it finishes. A permission or question you can't jump to stays first until you answer or skip it |
-| See the list | "Up next" at the top of 🙈 Low-profile mode and 💼 Work mode, and the "Next" chip in Studio's mini view |
+| See the list | "Up next" at the top of 🙈 Low-profile mode and 💼 Work mode |
 | In Studio's big window | 🎫 The boss's monitor turns into a ticket board ("NOW 001 · 🔑5F +3") and the staff member gets a ticket over their head. ✉️ Unseen done work piles up as envelopes in the 📥 inbox tray on the boss's desk (thicker for long jobs). Check it and a red approval stamp lands |
 
 - Guesses (like a permission request that might be approved right away) are left out.
@@ -134,10 +135,12 @@ With several sessions open, Waitscape lines up the sessions that need your hands
 - **👆 Click reactions**: staff and props (monitors, coffee, plants, vending machine, elevator…) react when clicked. There are 8 hidden easter eggs.
 - **📋 Daily report**: when everything has been quiet for about 45 minutes in the afternoon, the boss waves a sheet: "The report is in!" It announces today's finished work, hours and MVP, then makes a shareable card (PNG).
 - **⚡ Quick replies**: answer a staff question within a minute and they cheer "👍 Quick!" with bonus funds. Keep answering fast for a 🔗 combo.
-- **🎨 Decorate floors**: spend the funds you earn from finished work on props for each project's floor. Each animal has favorites. No real payments.
-- **🍩 Snacks & 🍖 team dinner**: pick a floor on the 🎨 decorate panel to buy its staff ☕ coffee, 🍩 a donut, 🍕 pizza or 🍰 cake (two per staff a day). The snack sits on the desk and gets eaten a few bites at a time. In the evening the 📋 daily report lets everyone go up for a rooftop barbecue, and the next day a dinner photo hangs on 1F.
-- **🎰 Capsule machine**: drop funds into the machine on 1F, turn the handle, and a capsule rolls out and pops open: staff accessories (hats, sunglasses…), desk toys, or a "job application" that unlocks a locked animal. Everything goes into a collection on the decorate panel, and duplicates refund part of the cost.
+- **🎨 Decorate floors**: spend the funds you earn from finished work on props for each project's floor. Each animal has favorites. The 2F boss office and 1F lobby can be decorated too, with office props like a coffee machine, trophy, sofa, water cooler, boss portrait and motto scroll. Put in a water cooler or coffee machine and resting staff will now and then ride down for a cup, or sink into the lobby sofa for a short doze. No real payments.
+- **🍩 Snacks & 🍖 team dinner**: pick a floor on the 🎨 decorate panel to buy its staff ☕ coffee, 🍩 a donut, 🍕 pizza or 🍰 cake (two per staff a day). The snack sits on the desk and gets eaten a few bites at a time. In the evening the 📋 daily report lets everyone go up for a rooftop barbecue, and the next day a dinner photo hangs in the office.
+- **🎰 Capsule machine**: drop funds into the machine in the 1F lobby (or 🎰 Gacha on the decorate panel), turn the handle, and a capsule rolls out and pops open: staff accessories (hats, sunglasses…), desk toys, or a "job application" that unlocks a locked animal. Pick who wears an accessory right on the result card. Everything goes into a collection on the decorate panel, and duplicates give 🧩 shards: trade 5 (15 for a legendary) for something you don't have yet in the collection. If 39 spins pass without a legendary, the 40th is one.
 - **📔 Sightings**: the first time you spot a tiny detail, it gets stamped and you earn 💰+5. The 📖 dex shows the 29 scenes you've seen and hints for the rest.
+- **🔍 Zoom**: with many floors, the big window shrinks the building only down to 0.5× and then scrolls vertically (starting at the bottom, where the boss office and lobby are). Press 🔍 at the top to view at 1× and scroll both ways. If a staff member asking for input is off screen, a yellow chip (▲ ❓ Needs input) appears at that edge; click it to scroll there.
+- **🏢 Floor count**: in 📖 dex → ⚙ settings, choose how many staff floors to show (3–10, default 6). With more sessions, staff with questions or work show first. When it gets past 8 floors, the boss cracks a dad joke.
 - **😴 Naps & 🍱 lunch**: staff who've been idle a while start nodding off, then sleep on the desk, and jump awake ❗ when work comes back. At noon, idle staff eat a bento, ramen, onigiri or sandwich at their desks, then doze off after lunch.
 - **🎲 Random events**: every now and then someone drops by unannounced: a 🍕 pizza courier, a 📦 mystery box, a 🐈 lost kitten, a 🖨️ jammed printer, a 🎈 balloon, or (rarely, at night) a 🌠 shooting star. Click them for a small bonus in funds (up to 5 a day).
 - **Subagent meetings**: subagents show up as baby animals in the meeting room, writing tasks on the whiteboard and checking them off. A baby that finishes carries a result envelope over to its parent.
