@@ -6955,6 +6955,7 @@ C.registerMode({
       if (!st) return;
       lastState = st;
       const now = ctx.now(), tc = clockT();
+      if (sv.day.d !== dayNow()) sv.day = { d: dayNow(), earned: 0 };   // 📅 보상(완료·빠른 답장·페이스)을 더하기 전에 날짜부터(#253 — 새벽 4시 직후 첫 보상이 지워지지 않게)
       pwB.read(st, now); hire.refresh();   // 👔 다른 창이 적은 첫 만남 · 마지막 본 시각 몰아 쓰기
       const list = st.sessions.map(s => classify(s, st, now));
       wbT.sweep(tc);
@@ -7009,7 +7010,6 @@ C.registerMode({
       }
       if (ok) { okRun += dt; sv.paceSecs += dt; while (sv.paceSecs >= 3600) { sv.paceSecs -= 3600; wallet.earn(10); pushLog("⭐", X("페이스 준수 1시간 · +10", "On pace for an hour · +10")); } saveSoon(); }
       else if (valid) okRun = 0;
-      if (sv.day.d !== dayNow()) sv.day = { d: dayNow(), earned: 0 };
       /* 사장님께 질문하러 가는 직원은 한 번에 한 명 */
       const askers = floors.filter(f => f.kind === "ask").sort((a, b) => a.s.since - b.s.since);
       assignVisitor();
@@ -7132,7 +7132,7 @@ C.registerMode({
       const stallN = model.all ? model.all.filter(f => f.kind === "stall").length : 0, okMin = Math.floor(okRun / 60);
       setSec("res", "res", `<h3><span>🏆 ${X("오늘의 성과", "Today")}</span></h3><div class="log">
         <div>✅ ${X("완료", "Done")} <b>${st.done_today || 0}</b>${X("건", "")} · ${X("자금", "Funds")} <b>+${sv.day.earned}</b></div>${ALLOW.spent(sv) ? (n => `
-        <div>🧾 ${X("직원 용돈", "Staff allowance")} <b>−${ALLOW.spent(sv)}</b> / ${ALLOW.budget(sv.day.earned, allowLv())}${n.vend ? ` · 🥤 ${n.vend}` : ""}${n.toss ? ` · 🥫 ${n.toss}` : ""}</div>`)(sv.day.sn || {}) : ""}
+        <div>🧾 ${X("직원 용돈", "Staff allowance")} <b>−${ALLOW.spent(sv)}</b>${allowLv() ? ` / ${ALLOW.budget(sv.day.earned, allowLv())}` : ""}${n.vend ? ` · 🥤 ${n.vend}` : ""}${n.toss ? ` · 🥫 ${n.toss}` : ""}</div>`)(sv.day.sn || {}) : ""}
         <div>⭐ ${X("페이스 준수", "On pace")} <b>${okMin >= 1 ? esc(C.fmt(okRun)) : "—"}</b> ${X("연속", "streak")}</div>
         <div>💤 ${X("멈춤 의심", "Stalled")} <b style="color:${stallN ? "#c85a5a" : "inherit"}">${stallN}${X("건", "")}</b>${stallN ? " · " + X("복구 대기", "waiting") : ""}</div>
         <div>🍼 ${X("서브에이전트 투입", "Sub-agents sent")} <b>${st.today_agents || 0}</b>${X("명", "")}</div></div>`);
