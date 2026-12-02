@@ -7,7 +7,7 @@ const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.
 global.location = { search: "" };
 const code = cut("const P0", "/* ================= 모드 ================= */") + cut("/* 💾 스튜디오 본체 저장", "/* @test-end SAVE */")
   + cut("const DECOR = (() => {", "/* @test-end DECOR */") + cut("const GACHA = (() => {", "/* @test-end GACHA */");
-const { SAVE, ALLOW, DECOR: D, GACHA: GA } = new Function("C", code + "\nreturn { SAVE, ALLOW, DECOR, GACHA };")({ muxName: () => "" });
+const { SAVE, ALLOW, PIGB, DECOR: D, GACHA: GA } = new Function("C", code + "\nreturn { SAVE, ALLOW, PIGB, DECOR, GACHA };")({ muxName: () => "" });
 
 /* ---------- 💾 본체 저장 SAVE ---------- */
 {
@@ -156,4 +156,19 @@ const { SAVE, ALLOW, DECOR: D, GACHA: GA } = new Function("C", code + "\nreturn 
   ({ sv, w } = mk(5000, 955));
   A.spend(sv, w, 2, "vend");
   const back = SAVE.load(JSON.stringify(sv)); assert.deepStrictEqual([back.day.sp, back.day.sn], [15, { vend: 1 }], "저장 왕복"); }
+// 🐷 저금병(#255): 한 번에 100 · 하루 300 · 1,500이면 꽉 참 · 지갑으로만 · 읽기 전용이면 못 넣음 · 날이 바뀌면 하루 몫 새로
+{ const P = PIGB, D1 = "2026-12-02", D2 = "2026-12-03";
+  const mk = (funds, x) => { const sv = SAVE.load(JSON.stringify(Object.assign({ funds }, x || {}))); return { sv, w: SAVE.wallet(sv, () => {}) }; };
+  let { sv, w } = mk(5000);
+  assert.deepStrictEqual([P.put(sv, w, D1), P.put(sv, w, D1), P.put(sv, w, D1), P.put(sv, w, D1)], [100, 100, 100, 0], "하루 300까지");
+  assert.deepStrictEqual([sv.funds, sv.pig.n, sv.pig.put, sv.pig.d], [4700, 300, 300, D1]);
+  assert.strictEqual(P.put(sv, w, D2), 100, "다음 날 다시");
+  assert.deepStrictEqual([sv.pig.put, sv.pig.n, P.lvl(sv.pig)], [100, 400, 400 / 1500]);
+  sv.pig.n = 1450; sv.pig.put = 0;
+  assert.deepStrictEqual([P.put(sv, w, D2), sv.pig.n, P.full(sv.pig), P.put(sv, w, D2)], [50, 1500, true, 0], "목표까지만 넣고 꽉 차면 그만");
+  ({ sv, w } = mk(99)); assert.deepStrictEqual([P.put(sv, w, D1), sv.funds], [0, 99], "자금이 모자라면 안 넣음");
+  ({ sv, w } = mk(5000, { v: 2 })); assert.deepStrictEqual([P.put(sv, w, D1), sv.funds], [0, 5000], "읽기 전용 저장");
+  assert.deepStrictEqual(P.norm([1]), { n: 0, k: 0, d: "", put: 0 }, "깨진 값");
+  assert.deepStrictEqual(P.norm({ n: -5, k: 2.7, d: 3, put: "x" }), { n: 0, k: 2, d: "", put: 0 });
+  ({ sv, w } = mk(5000)); P.put(sv, w, D1); assert.deepStrictEqual(SAVE.load(JSON.stringify(sv)).pig, { n: 100, k: 0, d: D1, put: 100 }, "저장 왕복"); }
 console.log("✅ studio shop safety ok");
