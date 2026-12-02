@@ -7,7 +7,7 @@ const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.
 global.location = { search: "" };
 const code = cut("const P0", "/* ================= 모드 ================= */") + cut("/* 💾 스튜디오 본체 저장", "/* @test-end SAVE */")
   + cut("const DECOR = (() => {", "/* @test-end DECOR */") + cut("const GACHA = (() => {", "/* @test-end GACHA */");
-const { SAVE, DECOR: D, GACHA: GA } = new Function("C", code + "\nreturn { SAVE, DECOR, GACHA };")({ muxName: () => "" });
+const { SAVE, ALLOW, DECOR: D, GACHA: GA } = new Function("C", code + "\nreturn { SAVE, ALLOW, DECOR, GACHA };")({ muxName: () => "" });
 
 /* ---------- 💾 본체 저장 SAVE ---------- */
 {
@@ -135,4 +135,21 @@ const { SAVE, DECOR: D, GACHA: GA } = new Function("C", code + "\nreturn { SAVE,
 { const sale = Object.values(D.ITEMS).filter(it => D.PACK[it.pack] && !D.PACK[it.pack].gacha);
   sale.forEach(it => { assert.strictEqual(it.lv, 1, it.id + " Lv 잠금 없음"); assert.ok(it.p >= 120 && it.p <= 4800, it.id + " 값 " + it.p); });
   assert.deepStrictEqual(["cactus", "rug", "neon", "snack", "of_sofa", "of_trophy"].map(id => D.ITEMS[id].p), [120, 400, 700, 900, 1500, 4800]); }
+// 💰 직원 용돈(#250): 하루 용돈 = 오늘 벌이의 5%·10%(최대 300) · 결제 뒤 800 아래면 안 씀 · 읽기 전용이면 안 씀 · 지갑으로만
+{ const A = ALLOW;
+  assert.deepStrictEqual([A.budget(955, 0), A.budget(955, 1), A.budget(955, 2), A.budget(9999, 2), A.budget(-5, 2), A.budget(undefined, 1)], [0, 47, 95, 300, 0, 0]);
+  const mk = (funds, earned, x) => { const sv = SAVE.load(JSON.stringify(Object.assign({ funds, day: { d: "2026-12-02", earned } }, x || {}))); return { sv, w: SAVE.wallet(sv, () => {}) }; };
+  let { sv, w } = mk(2000, 955);
+  assert.strictEqual(A.spend(sv, w, 0, "vend"), 0, "끔이면 안 씀");
+  assert.deepStrictEqual([A.spend(sv, w, 1, "vend"), A.spend(sv, w, 1, "toss"), A.spend(sv, w, 1, "vend")], [15, 15, 15], "짠돌이 47 → 15 세 번");
+  assert.strictEqual(A.spend(sv, w, 1, "vend"), 0, "47 넘으면 그만");
+  assert.deepStrictEqual([sv.funds, sv.day.sp, sv.day.sn], [1955, 45, { vend: 2, toss: 1 }]);
+  assert.strictEqual(A.spend(sv, w, 2, "vend"), 15, "보통(95)으로 바꾸면 더 씀");
+  assert.strictEqual(A.spend(sv, w, 2, "cake"), 0, "모르는 종류");
+  ({ sv, w } = mk(814, 955)); assert.strictEqual(A.spend(sv, w, 2, "vend"), 0, "결제 뒤 799 → 안 씀");
+  ({ sv, w } = mk(815, 955)); assert.strictEqual(A.spend(sv, w, 2, "vend"), 15, "결제 뒤 800 → 씀");
+  ({ sv, w } = mk(5000, 0)); assert.strictEqual(A.spend(sv, w, 2, "vend"), 0, "오늘 번 돈이 없으면 안 씀");
+  ({ sv, w } = mk(5000, 955, { v: 2 })); assert.deepStrictEqual([A.spend(sv, w, 2, "vend"), sv.funds], [0, 5000], "읽기 전용 저장");
+  ({ sv, w } = mk(5000, 955)); sv.day.sp = "x"; assert.strictEqual(A.spend(sv, w, 2, "vend"), 15, "깨진 sp는 0으로");
+  const back = SAVE.load(JSON.stringify(sv)); assert.deepStrictEqual([back.day.sp, back.day.sn], [15, { vend: 1 }], "저장 왕복"); }
 console.log("✅ studio shop safety ok");
