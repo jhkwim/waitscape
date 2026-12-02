@@ -151,5 +151,8 @@ const { SAVE, ALLOW, DECOR: D, GACHA: GA } = new Function("C", code + "\nreturn 
   ({ sv, w } = mk(5000, 0)); assert.strictEqual(A.spend(sv, w, 2, "vend"), 0, "오늘 번 돈이 없으면 안 씀");
   ({ sv, w } = mk(5000, 955, { v: 2 })); assert.deepStrictEqual([A.spend(sv, w, 2, "vend"), sv.funds], [0, 5000], "읽기 전용 저장");
   ({ sv, w } = mk(5000, 955)); sv.day.sp = "x"; assert.strictEqual(A.spend(sv, w, 2, "vend"), 15, "깨진 sp는 0으로");
+  ({ sv, w } = mk(5000, 955)); sv.day.sn = []; A.spend(sv, w, 2, "toss"); assert.deepStrictEqual(sv.day.sn, { toss: 1 }, "배열로 깨진 sn은 새 객체로");
+  ({ sv, w } = mk(5000, 955));
+  A.spend(sv, w, 2, "vend");
   const back = SAVE.load(JSON.stringify(sv)); assert.deepStrictEqual([back.day.sp, back.day.sn], [15, { vend: 1 }], "저장 왕복"); }
 console.log("✅ studio shop safety ok");

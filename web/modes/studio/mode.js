@@ -473,7 +473,7 @@ const ALLOW = {
   spend(sv, w, lv, kind) {
     const p = ALLOW.PRICE[kind]; if (!p || !ALLOW.can(sv, lv, p) || !w.pay(p)) return 0;
     sv.day.sp = ALLOW.spent(sv) + p;
-    const n = sv.day.sn && typeof sv.day.sn === "object" ? sv.day.sn : (sv.day.sn = {}); n[kind] = (+n[kind] || 0) + 1;
+    const n = sv.day.sn && typeof sv.day.sn === "object" && !Array.isArray(sv.day.sn) ? sv.day.sn : (sv.day.sn = {}); n[kind] = (+n[kind] || 0) + 1;
     return p;
   },
 };
@@ -1409,7 +1409,7 @@ function pkState(ctx) {
   load();
   const eggN = () => PK.EGGS.filter(e => sv.eggs[e.id]).length;
   function egg(id, R) { R.egg = id; if (!sv.eggs[id]) { sv.eggs[id] = Date.now(); save(); toast = { id, t0: R.t0, n: eggN() }; R.newEgg = 1; } }
-  const act = (k, tc) => { const R = out.get(k); return R && tc - R.t0 < R.dur ? R : null; };
+  const act = (k, tc) => { const R = out.get(k); return R && tc - R.t0 < R.dur && (!R.auto || tc >= R.t0) ? R : null; };   // auto(자판기 직원 연출): 정적 그리기(tc 0)에서 되살아나지 않게
   /* I: { fk 층 키, obj, kind staff|meet|boss, an 동물, ask, away, stall, bs 사장님 상태, deco 책장 종류, bird 창가 새, clock {s 하루 초, reset 리셋까지 초|null}, vOff 자판기 꺼짐, carBusy, staff [직원 층 키], x, y, src } */
   function tap(I, tc) {
     load();
@@ -1487,12 +1487,12 @@ function pkState(ctx) {
     return R;
   }
   /* 💰 직원이 자판기에서 뽑음(#250): 누름이 아니라 그림만 — 연타·이스터에그·도장 없음 · 소리 글씨도 없음(옆에 선 직원 얼굴을 가림) */
-  const play = (fk, obj, m, tc, dur) => { const R = { k: fk + "." + obj, fk, obj, m, t0: tc, dur, n: 0, streak: 1, v: 0, t: "", name: "", s: "", snd: "" }; out.set(R.k, R); return R; };
+  const play = (fk, obj, m, tc, dur) => { const R = { auto: 1, k: fk + "." + obj, fk, obj, m, t0: tc, dur, n: 0, streak: 1, v: 0, t: "", name: "", s: "", snd: "" }; out.set(R.k, R); return R; };
   return {
     L, tap, act, play, load, save, sv: () => sv, eggN, out: () => out, books, last: () => last,
     toast: tc => toast && tc - toast.t0 < 2.8 ? toast : null,
     wave: tc => tc - waveT < 2.6 ? tc - waveT : null,
-    busy: tc => { if (toast && tc - toast.t0 < 3) return true; if (tc - waveT < 2.6) return true; for (const R of out.values()) if (tc - R.t0 < R.dur + .1) return true; return false; },
+    busy: tc => { if (toast && tc - toast.t0 < 3) return true; if (tc - waveT < 2.6) return true; for (const R of out.values()) if (tc - R.t0 < R.dur + .1 && (!R.auto || tc >= R.t0)) return true; return false; },
     onSave: f => { onSave = f; },
     tgName: (R, aName) => R.obj === "a" ? (R.kind === "boss" ? L(["👑 사장님", "👑 Boss"]) : `${EMO[R.an] || ""} ${aName(R.an)}`) : R.obj === "shelf" ? L(PK.SHELFN[R.deco || 0]) : L(PK.ONAME[R.obj]),
   };
@@ -3844,8 +3844,9 @@ function palsBig(h) {
     if (sc !== snC && sc !== -2) {
       const first = snC < 0 && !ds; snC = sc;
       const cand = []; for (let i = 0; i + 1 < fs.length; i++) if (WORK.includes(fs[i].kind) && REST.includes(fs[i + 1].kind) && ok(i) && ok(i + 1) && !busy(fs[i].sid) && !busy(fs[i + 1].sid)) cand.push(i);
-      if (!first && cand.length) { const i = cand[fnv("snack" + sc) % cand.length]; if (start("sn", i, i + 1, tc + PALS.LEAD, ds ? 0 : PALS.SN_GAP) && h.allow && h.allow("toss")) ev[ev.length - 1].can = 1; }   // 💰 🥫 직원 용돈이 남아 있으면 쿠키 대신 자판기 캔(#250, 큰 화면만 — 미니 보기는 쿠키)
+      if (!first && cand.length) { const i = cand[fnv("snack" + sc) % cand.length]; if (start("sn", i, i + 1, tc + PALS.LEAD, ds ? 0 : PALS.SN_GAP) && h.allow) ev[ev.length - 1].want = 1; }   // 💰 🥫 쿠키 대신 캔이 될 수 있음 — 결제는 연출이 시작될 때(아래)
     }
+    for (const e of ev) if (e.want && tc >= e.t0) { e.want = 0; if (h.allow("toss")) e.can = 1; }   // 💰 🥫 시작 순간에 직원 용돈이 남아 있으면 결제하고 캔(#250, 큰 화면만 — 미니 보기는 쿠키). 그 전에 취소되면 돈도 안 씀
     /* 🥱 하품 전염: 주기마다 한 번 줄을 짬(벽시계 — 창마다 같은 때) · 페이지를 연 첫 주기는 건너뜀 */
     const dy = dev.has("yawn"), cyc = dy ? (tc >= 2 ? Math.floor((tc - 2) / 15) : -2) : Math.floor(h.ctx.now() / PALS.YAWN);
     yw = yw.filter(e => tc - e.t0 < PALS.YAWN_LEN);
