@@ -482,7 +482,7 @@ const ALLOW = {
    토큰을 더 쓸수록 빨리 차는 구조가 아님). GOAL이면 꽉 참(다음 단계: 한정 소품 선물). 저장 = 본체 save의 sv.pig { n 모은 돈, k 받은 선물 수, d 넣은 날(새벽 4시 경계), put 그날 넣은 돈 }.
    결제는 지갑(w.pay)만 → 읽기 전용 저장이면 못 넣음. 병 그림: 유리 GLASS줄을 아래부터 lvl만큼 동전으로 */
 const PIGB = {
-  PUT: 100, DAY: 300, GOAL: 1500,
+  PUT: 100, DAY: 300, GOAL: 1500, GIFTS: ["pg_pouch", "pg_statue", "pg_coins", "pg_safe"],   // 🎁 꽉 찰 때마다 이 순서로(사용자가 고름) · 다 모으면 축하 연출만
   norm(p) { const o = p && typeof p === "object" && !Array.isArray(p) ? p : {}, n = v => Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
     return { n: n(o.n), k: n(o.k), d: typeof o.d === "string" ? o.d : "", put: n(o.put) }; },
   today: (p, day) => p.d === day ? p.put : 0,
@@ -495,6 +495,12 @@ const PIGB = {
     if (p.d !== day) { p.d = day; p.put = 0; }
     p.put += a; p.n += a; return a;
   },
+  /* 🎁 꽉 찬 병 열기 → { id: 받은 소품(다 모았으면 "") } · 병은 0부터 다시 · 꽉 차지 않았거나 읽기 전용이면 null */
+  open(sv) {
+    const p = sv.pig = PIGB.norm(sv.pig); if (!PIGB.full(p) || sv.ro) return null;
+    const id = PIGB.GIFTS[p.k] || ""; p.n = 0; p.k += 1; return { id };
+  },
+  has: (p, id) => { const i = PIGB.GIFTS.indexOf(id); return i >= 0 && i < PIGB.norm(p).k; },
 };
 /* @test-end SAVE */
 /* 🐷 저금병 그림: 돼지 얼굴 뚜껑(큰 코·점눈·접힌 귀·볼) + 분홍 유리 몸통(동전이 아래부터 참) + 발굽 넷 + 돌돌 꼬리. lv = 동전 줄 수(0~GL) · top = 꽉 차서 머리 위로 동전 빼꼼 */
@@ -2757,6 +2763,18 @@ const DECOR = (() => {
     { id: "ga_globe", slot: "desk", p: 150, lv: 1, a: "gaglobe", n: ["스노볼", "Snow globe"], note: ["눈이 내려요", "It snows"], hi: ["눈 온다 ❄️", "It's snowing ❄️"] },
     { id: "ga_lava", slot: "desk", p: 150, lv: 1, a: "galava", n: ["라바 램프", "Lava lamp"], note: ["말랑말랑", "Bloops"], hi: ["몽글몽글…", "Bloop… bloop…"] },
     { id: "ga_trophy", slot: "desk", p: 400, lv: 1, a: "gatrophy", n: ["미니 트로피", "Mini trophy"], note: ["반짝", "Gleams"], hi: ["제가 받은 거예요?! 🏆", "Is this for me?! 🏆"] },
+  ] },
+  /* 🐷 저금병 한정 소품(#255 2단계): 사장실 저금병이 꽉 찰 때마다 PIGB.GIFTS 순서로 하나씩 보관함에 옴 · 팔지 않음 · 한 개씩(뽑기 소품과 같은 길) · p = 값 표시용(되팔기 없음) */
+  { id: "pig", n: ["저금병 선물", "Piggy jar gifts"], e: "🐷", pig: 1, art: {
+    pgpouch: { r: [".....KK.....", ".....KK.....", "....KYYK....", "...KKYYKK...", "..KRRKKRRK..", ".KRRRRRRRRK.", "KRRPRRRRPRRK", "KRRRRYYRRRRK", "KRRRYYYYRRRK", "KRRRRYYRRRRK", "KRRPRRRRPRRK", ".KRRRRRRRRK.", "..KKKKKKKK..", "....Y..Y....", "....Y..Y...."], p: { K, Y: "#ffd23f", R: "#e8506a", P: "#ffaabe" } },
+    pgstatue: { r: ["...KKK........KKK...", "..KYWWK......KWWYK..", "..KYYWKKKKKKKKWYYK..", "...KKYYYYYYYYYYYKK..", "...KYYKYYYYYYKYYYK..", "..KYYYKYYYYYYKYYYK..", "..KYYYYYKKKKKYYYYK..", "..KYCYYKOOOOOKYCYK..", "..KYYYYKONONOKYYYK..", "..KYYYYKOOOOOKYYYK..", "...KYYYYKKKKKYYYK...", "....KKKKKKKKKKKKK...", "...KRRRRRRRRRRRRRK..", "..KWWWWWWWWWWWWWWWK.", "..KKKKKKKKKKKKKKKKK."], p: { K, Y: "#ffd23f", O: "#e6a828", N: "#966014", W: "#fff6c0", C: "#ffaa5a", R: "#c83c50" } },
+    pgcoins: { r: ["......W...", "..KKKKK.W.", ".KYYYYYK..", ".KOOOOOK..", "KKKKKKKKK.", "KYYYYYYYK.", "KOOOOOOOK.", "KYYYYYYYK.", "KOOOOOOOK.", ".KKKKKKKKK", ".KYYYYYYYK", ".KOOOOOOOK", ".KKKKKKKKK"], p: { K, Y: "#ffd23f", O: "#d6961e", W: "#fff" } },
+    pgsafe: { r: ["KKKKKKKKKKKKKK", "KGGGGGGGGGGGGK", "KGKKKKKKKKKKGK", "KGKDDDDDDDDKGK", "KGKDDKKKDDDKGK", "KGKDKWWWKDDKGK", "KGKDKWKWKDYKGK", "KGKDKWWWKDYKGK", "KGKDDKKKDDDKGK", "KGKDDDDDDDDKGK", "KGKKKKKKKKKKGK", "KGGGGGGGGGGGGK", "KKKKKKKKKKKKKK", ".KK........KK."], p: { K, G: "#7882a0", D: "#96a0be", W: "#f0f0fa", Y: "#ffd23f" } },
+  }, items: [
+    { id: "pg_pouch", slot: "wall", p: 1500, lv: 1, a: "pgpouch", n: ["복주머니", "Lucky pouch"], hi: ["복 많이 받으세요 🧧", "Good fortune to us! 🧧"] },
+    { id: "pg_statue", slot: "floor", p: 1500, lv: 1, a: "pgstatue", n: ["황금 돼지 흉상", "Golden pig bust"], note: ["반짝", "Gleams"], hi: ["부자 되겠다! 🐷", "We're gonna be rich! 🐷"] },
+    { id: "pg_coins", slot: "desk", p: 1500, lv: 1, a: "pgcoins", n: ["동전 탑", "Coin tower"], hi: ["반짝반짝 🪙", "Shiny! 🪙"] },
+    { id: "pg_safe", slot: "floor", p: 1500, lv: 1, a: "pgsafe", n: ["미니 금고", "Mini safe"], hi: ["비밀번호는 비밀 🔒", "The code is a secret 🔒"] },
   ] }] };
   /* 작은 그림 여러 개를 한 판에 찍기(가랜드처럼 반복되는 그림) */
   const stamp = (w, hh, parts) => { const g = Array.from({ length: hh }, () => Array(w).fill(".")); parts.forEach(([r, x, y]) => r.forEach((row, j) => [...row].forEach((c, i) => { if (c !== "." && g[y + j] && x + i >= 0 && x + i < w) g[y + j][x + i] = c; }))); return g.map(r => r.join("")); };
@@ -2775,7 +2793,7 @@ const DECOR = (() => {
   const mdOf = t => { const d = new Date((t - 4 * 3600) * 1000); return (d.getMonth() + 1) * 100 + d.getDate(); };
   const yearOf = t => new Date((t - 4 * 3600) * 1000).getFullYear();
   function packOpen(pk, t) {
-    if (pk && pk.gacha) return false;   // 🎰 뽑기 소품은 팔지 않음
+    if (pk && (pk.gacha || pk.pig)) return false;   // 🎰 뽑기 · 🐷 저금병 소품은 팔지 않음
     if (!pk || !pk.win) return !!pk;
     if (SDEV.off) return false; if (SDEV.on.has(pk.id)) return true;
     const m = SDEV.md || mdOf(t), a = pk.win.from[0] * 100 + pk.win.from[1], b = pk.win.to[0] * 100 + pk.win.to[1];
@@ -2934,6 +2952,9 @@ function decorBig(h) {
   const ga = () => h.ga && h.ga();   // 🎰 뽑기(소품 보관함 · 👒 착용 줄 · 도감) — 본체가 나중에 만들어서 함수로
   /* 🎰 뽑기 소품: 가졌고(한 개) 아직 어느 책상(층·창고)에도 안 놓였으면 놓을 수 있음 */
   const gaPk = id => !!D.ITEMS[id] && D.ITEMS[id].pack === "gacha";
+  /* 보관함 소품 = 🎰 뽑기 · 🐷 저금병 선물(#255): 팔지 않고 한 개씩 · 꺼내 놓기 무료 · 빼면 보관함으로 */
+  const pgPk = id => !!D.ITEMS[id] && D.ITEMS[id].pack === "pig", boxPk = id => gaPk(id) || pgPk(id);
+  const boxHas = id => gaPk(id) ? !!(ga() && ga().has(id) && !ga().dev()) : pgPk(id) ? !!(h.pigHas && h.pigHas(id)) : false;
   const placedAt = id => D.findAt(d, id);
   const dl = [], react = new Map(), water = new Map();
   /* 🏢 사옥 소품 반응(#197 5c): 사장실·로비에 산 소품이 도착하면 사장님 한마디(사장실이 한가할 때 4.5초, 1분 넘게 밀리면 생략) · 질문 마친 직원이 가끔(3번에 1번) 사장실 소품에 한마디 */
@@ -2972,7 +2993,7 @@ function decorBig(h) {
     const now = nowS(), live = new Set(floors.map(keyOf).filter(Boolean).concat(D.HQ));   // 🏢 사장실·로비는 늘 보임
     let ch = false;
     live.forEach(p => { const r = D.touch(d, p, now); if (!r) return; ch = ch || r.ch;
-      if (r.back) r.back = r.back.filter(sl => { const id = d.fl[p].s[sl]; if (!gaPk(id)) return true; d.fl[p].s[sl] = null; const dup = placedAt(id); d.fl[p].s[sl] = id;   // 🎰 창고에서 돌아온 뽑기 소품이 그새 다른 책상에 있으면(한 개뿐) 여기서 뺌
+      if (r.back) r.back = r.back.filter(sl => { const id = d.fl[p].s[sl]; if (!boxPk(id)) return true; d.fl[p].s[sl] = null; const dup = placedAt(id); d.fl[p].s[sl] = id;   // 🎰 창고에서 돌아온 뽑기 소품이 그새 다른 책상에 있으면(한 개뿐) 여기서 뺌
         if (!dup) return true; delete d.fl[p].s[sl]; delete d.fl[p].at[sl]; ch = true; return false; });
       if (r.back && r.back.length) { r.back.forEach((sl, j) => dl.push({ p, slot: sl, id: d.fl[p].s[sl], t0: tc + j * .25 })); if (!first) { d.last = { p, slot: r.back[0], id: d.fl[p].s[r.back[0]], t: Date.now(), back: 1 }; h.log("📦", X(`창고에서 돌아왔어요 · ${p} 소품 ${r.back.length}개`, `Back from storage · ${r.back.length} item(s) for ${p}`)); } } });
     if (D.sweep(d, now, live)) ch = true;
@@ -3016,7 +3037,7 @@ function decorBig(h) {
     const u = tc - R.t0; if (u > 3.4) { react.delete(keyOf(f)); return null; } if (u < 1.1 || a.moving || a.loc !== "home") return null;
     const lk = liked(f.animal, R.id), n = nm(R.id);
     return { p: { view: "front", seated: 1, arms: lk ? "u" : "", mouth: "o", eyes: "o" }, dy: lk && anim ? -Math.round(ph.hop * 3) * 4 : 0,
-      say: lk ? X(`${n}${josa(n, "이다", "다")}! ♥`, `A ${n.toLowerCase()}! ♥`) : ownIt(R.id) && D.ITEMS[R.id].hi && (D.onSale(R.id, nowS()) || gaPk(R.id)) ? D.ITEMS[R.id].hi[en() ? 1 : 0] : R.id === "tank" ? X("오, 물고기! 🐟", "Ooh, fish! 🐟") : X("오~ 새거다", "Ooh, something new") };
+      say: lk ? X(`${n}${josa(n, "이다", "다")}! ♥`, `A ${n.toLowerCase()}! ♥`) : ownIt(R.id) && D.ITEMS[R.id].hi && (D.onSale(R.id, nowS()) || boxPk(R.id)) ? D.ITEMS[R.id].hi[en() ? 1 : 0] : R.id === "tank" ? X("오, 물고기! 🐟", "Ooh, fish! 🐟") : X("오~ 새거다", "Ooh, something new") };
   }
   /* 완료 보상 → 자금 옆 +n · 시든 화분이면 물 주기(완료 배너 4.5초가 걷힌 뒤 1.6초, 그때까지 시든 채) */
   const WATER_AT = 4.6;
@@ -3102,7 +3123,7 @@ function decorBig(h) {
   }
   /* 🎰 뽑기 소품 카드: 값 대신 보관함 상태 — 놓기(무료) · 다른 책상에 있음(↔ 옮기기로) · 여기 놓임 */
   function gcard(id, F) {
-    const it = D.ITEMS[id], here = F && F.s[ui.slot] === id, at = here ? null : placedAt(id), full = F && F.s[ui.slot] && !here, dv = !!(ga() && ga().dev());
+    const it = D.ITEMS[id], here = F && F.s[ui.slot] === id, at = here ? null : placedAt(id), full = F && F.s[ui.slot] && !here, dv = gaPk(id) && !!(ga() && ga().dev());
     const where = at ? (h.hideText() ? X(at.wh ? "창고" : "다른 층", at.wh ? "storage" : "another floor") : at.wh ? X(`창고(${at.p})`, `storage (${at.p})`) : X(`${pName(at.p)} 층`, `${pName(at.p)}`)) : "";   // 🤫면 프로젝트 이름 대신
     const ih = D.itemHTML(id, 3, { t: 0 }), k = Math.min(1, 64 / ih.ht, 92 / ih.w);
     const capT = here ? X(`${it.n[0]} · 여기 놓여 있어요 · 빼면 보관함으로(되팔기 없음)`, `${it.n[1]} · placed here · removing puts it back in storage (no selling)`)
@@ -3112,7 +3133,7 @@ function decorBig(h) {
       : X(`보관함에서 꺼내 ${sn(ui.slot)} 칸에 놓아요 · 무료`, `Take it out of storage onto ${sn(ui.slot)} · free`);
     return `<button type="button" class="dc-card ga${here ? " here" : full || dv ? " dis" : ""}" data-act="dc-buy" data-id="${id}" data-dcap="${esc(capT)}"${here || full || dv ? ` aria-disabled="true"` : ""}>
       <span class="art" style="width:${ih.w}px;height:${ih.ht}px;transform:translateX(-50%) scale(${k.toFixed(3)})">${ih.h}</span>${it.note ? `<span class="note">${esc(it.note[en() ? 1 : 0])}</span>` : ""}
-      <span class="ft"><span>${esc(it.n[en() ? 1 : 0])}</span><b>${here ? "✓ " + X("놓음", "Placed") : at ? "↩ " + X("가져오기", "Bring") : "🎰 " + X("놓기", "Place")}</b></span></button>`;
+      <span class="ft"><span>${esc(it.n[en() ? 1 : 0])}</span><b>${here ? "✓ " + X("놓음", "Placed") : at ? "↩ " + X("가져오기", "Bring") : (pgPk(id) ? "🐷 " : "🎰 ") + X("놓기", "Place")}</b></span></button>`;
   }
   function renderTray() {
     tray.hidden = !ui.on; if (!ui.on) return;
@@ -3132,14 +3153,15 @@ function decorBig(h) {
       const F = d.fl[ui.p], kind = D.KIND[ui.slot], an = cur.f ? cur.f.animal : "", have = F && F.s[ui.slot];
       /* 팩 순서대로: 기본 → 시즌 팩(기간 안이면 🎃 머리표 + 카드, 기간 밖이면 이 칸에 놓인 것만 — 되팔기·옮기기용) */
       const now = nowS();
-      body = `<div class="cards">` + D.CAT.packs.filter(pk => !pk.hq || D.isHQ(ui.p)).map(pk => { const ids = pk.items.filter(it => it.slot === kind && (D.packOpen(pk, now) || have === it.id || (pk.gacha && ga() && ga().has(it.id)))).map(it => it.id); if (!ids.length) return "";
+      body = `<div class="cards">` + D.CAT.packs.filter(pk => !pk.hq || D.isHQ(ui.p)).map(pk => { const ids = pk.items.filter(it => it.slot === kind && (D.packOpen(pk, now) || have === it.id || (pk.gacha && ga() && ga().has(it.id)) || (pk.pig && boxHas(it.id)))).map(it => it.id); if (!ids.length) return "";
+        if (pk.pig) return `<span class="dc-sec ga" data-dcap="${esc(X("2층 🐷 저금병이 꽉 찰 때 받은 선물 · 팔지 않아요 · 한 개씩이라 한 칸에만 · 빼면 보관함으로", "Gifts from the 🐷 piggy jar on 2F · not for sale · one each · removing puts it back in storage"))}"><b>🐷</b>${X("저금병", "Piggy jar")}</span>` + ids.map(id => gcard(id, F)).join("");
         if (pk.gacha) return `<span class="dc-sec ga" data-dcap="${esc(X("1층 🎰 뽑기 기계에서 나온 소품 · 팔지 않아요 · 한 개씩이라 한 책상에만 · 빼면 보관함으로", "From the 🎰 machine on 1F · not for sale · one each, so one desk at a time · removing puts it back in storage"))}"><b>🎰</b>${X("뽑기", "Gacha")}</span>` + ids.map(id => gcard(id, F)).join("");
         const on = D.packOpen(pk, now), head = pk.win ? `<span class="dc-sec${on ? "" : " past"}" data-dcap="${esc(on ? X(`${pk.n[0]} 시즌 소품 · ${D.untilOf(pk)}까지만 살 수 있어요 · 산 소품은 시즌이 끝나도 그대로예요`, `${pk.n[1]} items · on sale until ${D.untilOf(pk)} · what you buy stays after the season`) : X("지난 시즌 소품 · 옮기기·되팔기는 그대로 돼요", "Past-season item · you can still move or sell it"))}"><b>${pk.e || "🎁"}</b>${esc(pk.n[en() ? 1 : 0])}<em>${on ? X(`${D.untilOf(pk)}까지`, `until ${D.untilOf(pk)}`) : X("시즌 끝", "Season over")}</em></span>` : pk.hq ? `<span class="dc-sec" data-dcap="${esc(X("사장실·로비에만 놓는 소품 · 옛 사장실 상점의 커피머신·액자·트로피가 도트 그림으로 돌아왔어요", "Only for the boss office and lobby · the old shop's coffee machine, frame and trophy are back as pixel art"))}"><b>${pk.e}</b>${esc(pk.n[en() ? 1 : 0])}</span>` : "";
         return head + ids.map(id => card(id, F, an)).join(""); }).join("")
         /* ❔ 이 버전이 모르는 소품(새 버전에서 산 시즌 팩 등 — 다운그레이드): 저장은 그대로 두고 카드만 보여 줌 · 되팔기 없음(값을 모름) · 옮기기는 같은 종류 칸끼리라 안전 */
         + (have && !ownIt(have) ? `<button type="button" class="dc-card here unk" aria-disabled="true" data-dcap="${esc(X("새 버전에서 산 소품이에요 · 이 버전에선 보이지 않지만 저장은 그대로라 앱을 다시 올리면 돌아와요 · 옮기기만 돼요", "Item from a newer version · hidden here but kept, it comes back when you update · move only"))}"><span class="art unk">❔</span><span class="ft"><span>${X("새 버전 소품", "Newer item")}</span><b>✓ ${X("놓음", "Placed")}</b></span></button>` : "") + `</div>`;
       const hv = ownIt(have) ? D.ITEMS[have] : null, back = hv ? Math.floor(hv.p / 2) : 0;
-      if (have && !ui.hold) acts = `<span class="dt-on">✓ ${esc(sn(ui.slot))}</span><button type="button" class="dc-btn" data-act="dc-move" data-dcap="${esc(X("다른 칸(같은 종류 · 다른 층도)으로 옮겨요 · 무료", "Move to another spot of the same kind (any floor) · free"))}">↔ ${X("옮기기", "Move")}</button>${hv && gaPk(have) ? `<button type="button" class="dc-btn" data-act="dc-sell" data-dcap="${esc(X("뽑기 소품은 팔지 않아요 · 빼면 보관함으로 가고 다른 책상에 다시 놓을 수 있어요", "Gacha finds aren't sold · removing puts it back in storage for another desk"))}">📦 ${X("빼기", "Remove")}</button>` : hv ? `<button type="button" class="dc-btn sell" data-act="dc-sell" data-dcap="${esc(X(`되팔면 산 값의 반 💰${back}을 돌려받아요`, `Sell back for half: 💰${back}`))}">💰 ${X("되팔기", "Sell")} +${back}</button>` : ""}`;
+      if (have && !ui.hold) acts = `<span class="dt-on">✓ ${esc(sn(ui.slot))}</span><button type="button" class="dc-btn" data-act="dc-move" data-dcap="${esc(X("다른 칸(같은 종류 · 다른 층도)으로 옮겨요 · 무료", "Move to another spot of the same kind (any floor) · free"))}">↔ ${X("옮기기", "Move")}</button>${hv && boxPk(have) ? `<button type="button" class="dc-btn" data-act="dc-sell" data-dcap="${esc(X("뽑기 소품은 팔지 않아요 · 빼면 보관함으로 가고 다른 책상에 다시 놓을 수 있어요", "Gacha finds aren't sold · removing puts it back in storage for another desk"))}">📦 ${X("빼기", "Remove")}</button>` : hv ? `<button type="button" class="dc-btn sell" data-act="dc-sell" data-dcap="${esc(X(`되팔면 산 값의 반 💰${back}을 돌려받아요`, `Sell back for half: 💰${back}`))}">💰 ${X("되팔기", "Sell")} +${back}</button>` : ""}`;
     }
     if (ui.hold) acts = `<span class="hold">↔ ${esc(nm(ui.hold.id))} · ${X("옮길 칸을 눌러요", "click where to put it")}</span><button type="button" class="dc-btn" data-act="dc-cancel">${X("취소", "Cancel")}</button>`;
     const out = `<div class="hd"><b class="ti">🎨 ${X("꾸미기", "Decorate")}</b>${D.seasons(nowS()).map(pk => `<span class="sea" data-dcap="${esc(X(`${pk.n[0]} 시즌 소품을 ${D.untilOf(pk)}까지 팔아요 · 칸을 누르면 보여요`, `${pk.n[1]} items on sale until ${D.untilOf(pk)} · pick a spot to see them`))}">${pk.e || "🎁"} ${X(`${D.untilOf(pk)}까지`, `until ${D.untilOf(pk)}`)}</span>`).join("")}<span class="sp"></span><span class="fund">💰 ${funds.toLocaleString("en-US")}</span><button type="button" class="dc-btn ok" data-act="dc-done">✓ ${X("완료", "Done")}</button></div><div class="chips">${chips}${gc ? `<span class="dc-gsep"></span><button type="button" class="dc-chip dc-ga" data-act="dc-ga" data-dcap="${esc(X(`캡슐 뽑기 · 한 번 💰${ga().price} · 1층 🎰 기계를 눌러도 돼요`, `Capsule machine · 💰${ga().price} a spin · or click the 🎰 machine on 1F`))}">🎰 ${X("뽑기", "Gacha")}</button><button type="button" class="dc-chip ga-dexb${ui.gdex ? " on" : ""}" data-act="dc-gdex" data-dcap="${esc(X("1층 🎰 뽑기 기계에서 모은 것 · 빈칸은 실루엣", "What you got from the 🎰 machine on 1F · blanks are silhouettes"))}">📖 ${gc.have}/${gc.all}</button>` : ""}</div><div class="bd">${body}</div><div class="dc-det"><div class="dt-info"></div>${acts ? `<div class="dt-acts">${acts}</div>` : ""}</div>`;
@@ -3213,13 +3235,13 @@ function decorBig(h) {
         }
       } else { ui.p = p; ui.slot = sl; }
     }
-    else if (act === "dc-buy" && gaPk(b.dataset.id)) {   // 🎰 보관함에서 꺼내 놓기(무료)
+    else if (act === "dc-buy" && boxPk(b.dataset.id)) {   // 🎰·🐷 보관함에서 꺼내 놓기(무료)
       const id = b.dataset.id, p = ui.p, sl = ui.slot;
-      if (!p || !sl || D.KIND[sl] !== D.ITEMS[id].slot || !ga() || !ga().has(id) || ga().dev()) return renderTray();
+      if (!p || !sl || D.KIND[sl] !== D.ITEMS[id].slot || !boxHas(id)) return renderTray();
       const F = cell(p); if (F.s[sl]) return renderTray();
-      if (D.pull(d, id).some(at => !at.wh && at.sl === "F2")) h.rebuild();   // 다른 층·창고(화면에 없는 층도)에 있으면 회수 — 한 개뿐
+      if (D.pull(d, id).some(at => !at.wh && at.sl === "F2") || sl === "F2") h.rebuild();   // 다른 층·창고(화면에 없는 층도)에 있으면 회수 — 한 개뿐 · 🐷 바닥 소품을 바닥 2에 놓으면 기본 화분을 걷으려고 다시 지음
       F.s[sl] = id; F.at[sl] = nowS(); deliver(p, sl, id, tc); save();
-      h.log("🎰", X(`${nm(id)} 놓았어요 · ${p} ${sn(sl)}`, `Placed ${nm(id)} · ${p} ${sn(sl)}`));
+      h.log(pgPk(id) ? "🐷" : "🎰", X(`${nm(id)} 놓았어요 · ${p} ${sn(sl)}`, `Placed ${nm(id)} · ${p} ${sn(sl)}`));
     }
     else if (act === "dc-buy") {
       const id = b.dataset.id, it = D.ITEMS[id], p = ui.p, sl = ui.slot;
@@ -3233,9 +3255,10 @@ function decorBig(h) {
       h.log("📦", X(`${nm(id)} 샀어요 · ${pName(p)} ${sn(sl)} −${it.p}${lk ? ` · ${h.aName(f.animal)}${josa(h.aName(f.animal), "이", "가")} 좋아해요 ♥` : ""}`, `Bought ${nm(id)} for ${pName(p)} ${sn(sl)} −${it.p}${lk ? ` · ${h.aName(f.animal)} loves it ♥` : ""}`));
       if (sl === "F2") h.rebuild();
     }
-    else if (act === "dc-sell" && d.fl[ui.p] && gaPk(d.fl[ui.p].s[ui.slot])) {   // 🎰 빼기 → 보관함(되팔기 없음)
+    else if (act === "dc-sell" && d.fl[ui.p] && boxPk(d.fl[ui.p].s[ui.slot])) {   // 🎰·🐷 빼기 → 보관함(되팔기 없음)
       const F = d.fl[ui.p], id = F.s[ui.slot]; delete F.s[ui.slot]; delete F.at[ui.slot]; save();
-      h.log("🎰", X(`${nm(id)} 보관함으로`, `${nm(id)} back to storage`));
+      h.log(pgPk(id) ? "🐷" : "🎰", X(`${nm(id)} 보관함으로`, `${nm(id)} back to storage`));
+      if (ui.slot === "F2") h.rebuild();   // 바닥 2가 비면 기본 화분이 다시
     }
     else if (act === "dc-sell") {
       const F = d.fl[ui.p], id = F && F.s[ui.slot]; if (!id || !ownIt(id)) return renderTray();   // ❔ 모르는 소품은 되팔지 않음(지우면 새 버전에서 잃음)
@@ -4289,7 +4312,7 @@ function gachaBig(h) {
   /* 📌 미니 보기에서 누른 뽑기 기계(gaOpen, 2분 안) → 큰 창에서 판을 엶 */
   const born = h.clockT();
   function poll() { let t = 0; try { t = +ctx.store.get("gaOpen", "") || 0; } catch {} if (!t || h.clockT() - born < 1.5) return; ctx.store.set("gaOpen", ""); if (Date.now() - t < 120000) open(); }
-  return { build, read, frame, tap, row, dex, actor, reload, render, poll, dev: () => dev.any, wearSid: sid => wmap.get(sid) || null, count: () => GA.count(d), has: id => GA.has(d, id), on: () => !!ui.pop, busy: () => !!spin || !!ui.pop, spinning: () => !!spin, close, open, price: GA.PRICE };
+  return { build, read, frame, tap, row, dex, actor, reload, render, poll, dev: () => dev.any, wearSid: sid => wmap.get(sid) || null, count: () => GA.count(d), has: id => GA.has(d, id), clap: tc => { if (h.anim()) clap = { a: tc, b: tc + 3 }; }, on: () => !!ui.pop, busy: () => !!spin || !!ui.pop, spinning: () => !!spin, close, open, price: GA.PRICE };
 }
 
 /* ================= 🍩 간식 · 🍖 회식 (TREAT: 카탈로그·저장·그림 공용 · 큰 화면 treatBig — 미니 보기는 책상 위 간식 그림만 읽기(#157). 본체에는 연결 줄만, jhkwim/waitscape#79) =================
@@ -5371,7 +5394,7 @@ C.registerMode({
     const PIG_X = 340, pig = { el: null, hit: null, pan: null, coin: null, open: false, sig: "", B: 0 };
     const pigDay = dayNow;   // 오늘 = 새벽 4시 경계(용돈·오늘 벌이와 같음, #253)
     function pigBuild(F, B) {
-      Object.assign(pig, { B, sig: "", el: mkEl("img", "b pig", F, { zIndex: "8" }), coin: mkEl("img", "b pgc", F, { display: "none", zIndex: "8" }), pan: mkEl("div", "pgp", F, { display: "none", left: (PIG_X + 54) + "px", top: (B - 94) + "px" }) });
+      Object.assign(pig, { B, sig: "", x: mini ? 26 : PIG_X, sc: mini ? 1.3 : 2.5, y: mini ? B - 26 : B, el: mkEl("img", "b pig", F, { zIndex: "8" }), coin: mkEl("img", "b pgc", F, { display: "none", zIndex: "8" }), pan: mkEl("div", "pgp", F, { display: "none", left: (PIG_X + 54) + "px", top: (B - 4) + "px" }) });   // 판 아래쪽을 바닥선에 맞춤(줄이 늘면 위로 자람)   // 📌 미니 보기: 카메라가 사장실 왼쪽만 비추고 아래는 소식 줄이 덮어서 책상 위 왼쪽 끝에 작게(#255 2단계)
       pig.el.alt = ""; pig.el.draggable = false; pig.coin.alt = ""; pig.coin.draggable = false;
       const c = WB.pix({ r: [".KK.", "KYYK", "KYWK", ".KK."], p: { K: "#2e2040", Y: "#ffd23f", W: "#fff6c0" } }, 3); pig.coin.src = c.url; sty(pig.coin, "width", c.w + "px"); sty(pig.coin, "height", c.h + "px");
       if (!mini) { pig.hit = mkEl("button", "pk-hit pgb", F, { left: (PIG_X + 7) + "px", top: (B - 64) + "px", width: "40px", height: "64px", zIndex: "61" }); pig.hit.type = "button"; pig.hit.dataset.act = "pig"; }   // 넣기는 큰 화면만(미니 보기는 보기만) · 버튼이라 Tab·Enter로도
@@ -5380,17 +5403,33 @@ C.registerMode({
     function pigDraw() {
       if (!pig.el) return;
       const p = PIGB.norm(sv.pig), full = PIGB.full(p), lv = p.n > 0 ? Math.max(1, Math.round(PIG_ART.GL * PIGB.lvl(p))) : 0, k = lv + "|" + full;
-      if (pig.sig !== k) { pig.sig = k; const a = WB.pix(PIG_ART.at(lv, full), 2.5); pig.el.src = a.url; sty(pig.el, "width", a.w + "px"); sty(pig.el, "height", a.h + "px"); sty(pig.el, "left", PIG_X + "px"); sty(pig.el, "top", (pig.B - a.h) + "px"); }
+      if (pig.sig !== k) { pig.sig = k; const a = WB.pix(PIG_ART.at(lv, full), pig.sc); pig.el.src = a.url; sty(pig.el, "width", a.w + "px"); sty(pig.el, "height", a.h + "px"); sty(pig.el, "left", pig.x + "px"); sty(pig.el, "top", (pig.y - a.h) + "px"); }
       if (pig.hit) pig.hit.title = pig.hit.ariaLabel = X(`🐷 저금병 ${p.n.toLocaleString("en-US")} / ${PIGB.GOAL.toLocaleString("en-US")} · 눌러서 넣기`, `🐷 Piggy jar ${p.n.toLocaleString("en-US")} / ${PIGB.GOAL.toLocaleString("en-US")} · click to save`);
       if (pig.open) pigPanel();
     }
     function pigPanel() {
-      const p = PIGB.norm(sv.pig), day = pigDay(), room = PIGB.room(p, day), t = PIGB.today(p, day), ok = !mini && room > 0 && wallet.can(room);
-      const why = PIGB.full(p) ? X("꽉 찼어요! 🎁 선물은 곧 준비돼요", "Full! 🎁 A gift is on its way") : t >= PIGB.DAY ? X("오늘은 여기까지 · 내일 또 넣어요", "That's it for today · more tomorrow")
+      const p = PIGB.norm(sv.pig), day = pigDay(), room = PIGB.room(p, day), t = PIGB.today(p, day), ok = !mini && room > 0 && wallet.can(room), full = PIGB.full(p), gift = PIGB.GIFTS[p.k];
+      const opn = full && !mini && !wallet.ro() ? `<div class="t">${gift ? X(`꽉 찼어요! 열면 ${dcNm(gift)}${josa(dcNm(gift), "이", "가")} 나와요 🎁`, `Full! Open it for a ${dcNm(gift).toLowerCase()} 🎁`) : X("꽉 찼어요! 선물은 다 모았어요 🎉", "Full! You've got every gift 🎉")}</div><button type="button" class="dc-btn ok" data-act="pigopen">🎁 ${X("열기", "Open")}</button>` : "";
+      const why = full ? X("꽉 찼어요! 🎁", "Full! 🎁") : t >= PIGB.DAY ? X("오늘은 여기까지 · 내일 또 넣어요", "That's it for today · more tomorrow")
         : wallet.ro() ? X("새 버전 저장이라 넣을 수 없어요", "Saved by a newer version · read only") : mini ? X("큰 창에서 넣어요", "Save from the big window") : X(`자금이 💰${room} 있어야 해요`, `Needs 💰${room}`);
       html(pig.pan, `<b>🐷 ${X("저금병", "Piggy jar")}</b> <span class="n">${p.n.toLocaleString("en-US")} / ${PIGB.GOAL.toLocaleString("en-US")}</span><div class="t">${X(`오늘 넣은 돈 ${t} / ${PIGB.DAY}`, `Saved today ${t} / ${PIGB.DAY}`)}</div>`
-        + (ok ? `<button type="button" class="dc-btn ok" data-act="pigput">💰${room} ${X("넣기", "Save")}</button>` : `<div class="t w">${why}</div>`));
+        + (opn || (ok ? `<button type="button" class="dc-btn ok" data-act="pigput">💰${room} ${X("넣기", "Save")}</button>` : `<div class="t w">${why}</div>`)) + (p.k ? `<div class="t">🎁 ${X(`받은 선물 ${Math.min(p.k, PIGB.GIFTS.length)} / ${PIGB.GIFTS.length}`, `Gifts ${Math.min(p.k, PIGB.GIFTS.length)} / ${PIGB.GIFTS.length}`)}</div>` : ""));
       sty(pig.pan, "display", "block");
+    }
+    const dcNm = id => DECOR.nameOf(id, ctx.lang === "en"), josa = (w, a, b) => { const c = String(w).charCodeAt(String(w).length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? a : b; };
+    /* 🎁 꽉 찬 병 열기(#255 2단계): 한정 소품 하나가 꾸미기 보관함으로(다 모았으면 축하만) · 병은 0부터 · 직원들 박수(뽑기 전설과 같은 몸짓) · 동전이 펑 */
+    function pigOpen() {
+      if (mini) return;
+      const r = PIGB.open(sv); if (!r) return pigPanel();
+      dirty = true; flush();
+      if (r.id) pushLog("🎁", X(`저금병에서 ${dcNm(r.id)}${josa(dcNm(r.id), "이", "가")} 나왔어요! 🎨 꾸미기 보관함에서 놓을 수 있어요`, `The piggy jar gave a ${dcNm(r.id).toLowerCase()}! Place it from 🎨 Decorate storage`));
+      else pushLog("🎉", X("저금병을 또 채웠어요! 선물은 다 모았어요", "Filled the piggy jar again! Every gift collected"));
+      const tc = clockT(); gaB.clap(tc);
+      if (animOn() && pig.el) { pig.el.classList.remove("pop"); void pig.el.offsetWidth; pig.el.classList.add("pop"); pigBurst(); }
+      pigDraw(); pigPanel(); dcB.tray(); renderHud();
+    }
+    function pigBurst() {   // 동전 다섯 개가 머리 위로 펑 흩어짐(.9초)
+      const F = pig.el.parentNode; [-34, -16, 0, 16, 34].forEach((dx, i) => { const c = pig.coin.cloneNode(); c.className = "b pgc burst"; c.style.display = "block"; c.style.left = (PIG_X + 21) + "px"; c.style.top = (pig.B - 70) + "px"; c.style.setProperty("--dx", dx + "px"); c.style.setProperty("--dy", (-26 - (i % 2) * 12) + "px"); F.appendChild(c); doc.defaultView.setTimeout(() => c.remove(), 950); });
     }
     const pigClose = () => { pig.open = false; if (pig.pan) sty(pig.pan, "display", "none"); };
     function pigPut() {
@@ -5620,7 +5659,7 @@ C.registerMode({
     const drB = dayrepBig({ ctx, doc, win, mkEl, sty, txt, html, X, view, cfg, saveCfg, clockT, actors, mkActor, setP, put, bubble, tagOn, dropActor, animalOf,   // 📋 퇴근 일보
       box: (...a) => box(...a), parentFor: (...a) => parentFor(...a), model: () => model, n: () => nSess, bossAct: () => bossAct, floorOf: sid => floorIdx.get(sid),
       provName: id => C.provider(ctx.state, { provider: id }).name, anim: () => animOn(), kick: () => { if (!animOn()) staticDraw(); }, hud: () => renderHud(), dinner: c => trB.cardBtn(c) });   // 🍖 카드 아래 회식 버튼
-    const dcB = decorBig({ ctx, doc, win, mkEl, sty, txt, html, X, app, main: $(".main"), actors, aName, clockT, model: () => model, n: () => nSess,   // 🎨 층 꾸미기
+    const dcB = decorBig({ pigHas: id => PIGB.has(sv.pig, id), ctx, doc, win, mkEl, sty, txt, html, X, app, main: $(".main"), actors, aName, clockT, model: () => model, n: () => nSess,   // 🎨 층 꾸미기
       lv: () => lvOf(), funds: wallet.funds, ro: wallet.ro, can: wallet.can, pay: wallet.pay, give: wallet.give, saveNow: () => { dirty = true; flush(); }, log: pushLog, hideText: () => !!cfg.hideText, anim: () => animOn(),
       money: () => HUDQ.money, kick: () => { if (!animOn()) staticDraw(); }, hud: () => renderHud(), layout: () => layout(), rebuild: () => { buildSig = ""; sync(); }, treats: fs => trB.row(fs), ga: () => gaB });   // 🍩 층을 고르면 간식 줄
     const gaB = gachaBig({ hideText: () => !!cfg.hideText, n: () => nSess, ctx, doc, mkEl, sty, txt, html, X, app, clockT, hire, model: () => model, aName, josa: (w, a, b) => { const c = String(w).charCodeAt(String(w).length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? a : b; },   // 🎰 1층 뽑기 기계(#86)
@@ -7025,6 +7064,7 @@ C.registerMode({
       const now = ctx.now(), tc = clockT();
       if (sv.day.d !== dayNow()) sv.day = { d: dayNow(), earned: 0 };   // 📅 보상(완료·빠른 답장·페이스)을 더하기 전에 날짜부터(#253 — 새벽 4시 직후 첫 보상이 지워지지 않게)
       if (pig.open) pigPanel();   // 🐷 열린 판: 날짜(새벽 4시)·자금이 바뀌면 바로
+      if (mini) { const j = readJson("save", null); if (j) { sv.pig = PIGB.norm(j.pig); pigDraw(); } }   // 📌 미니 보기는 큰 창이 넣거나 연 저금병을 저장에서 다시 읽음
       pwB.read(st, now); hire.refresh();   // 👔 다른 창이 적은 첫 만남 · 마지막 본 시각 몰아 쓰기
       const list = st.sessions.map(s => classify(s, st, now));
       wbT.sweep(tc);
@@ -7256,6 +7296,7 @@ C.registerMode({
       else if (act === "sound") { cfg.sound = !cfg.sound; saveCfg(); renderHud(); if (cfg.sound) ctx.audio(); }
       else if (act === "pig") { if (pig.open) pigClose(); else { pig.open = true; pigPanel(); } }   // 🐷 저금병
       else if (act === "pigput") pigPut();
+      else if (act === "pigopen") pigOpen();
       else if (act === "quiet") ctx.settings.setQuiet && ctx.settings.setQuiet(!ctx.settings.quiet);
       else if (act === "m2big") ctx.api.showMain();   // 📌 미니 보기 2: 큰 창으로
       else if (act === "m2close") win.close();
