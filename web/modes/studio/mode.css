@@ -731,10 +731,14 @@ body[data-mode="studio"] .stu.tiny .vpin > .ea.dn { bottom: 46px; }   /* 좁은 
 body[data-mode="studio"] .stu .pig, body[data-mode="studio"] .stu .pgc { image-rendering: pixelated; pointer-events: none; }
 body[data-mode="studio"] .stu .pgc.go { animation: pgDrop .6s ease-in forwards; }
 @keyframes pgDrop { 0% { transform: translateY(-14px); opacity: 0; } 25% { opacity: 1; } 85% { transform: translateY(12px); opacity: 1; } 100% { transform: translateY(16px); opacity: 0; } }
-body[data-mode="studio"] .stu .pgp { position: absolute; z-index: 62; background: #fffdf4; border: 3px solid var(--line); padding: 4px 8px; font-weight: 800; white-space: nowrap; font-size: calc(var(--f) * .9); box-shadow: 0 3px 0 rgba(46,32,64,.25); }
+body[data-mode="studio"] .stu .pgp { position: absolute; z-index: 62; transform: translateY(-100%); background: #fffdf4; border: 3px solid var(--line); padding: 4px 8px; font-weight: 800; white-space: nowrap; font-size: calc(var(--f) * .9); box-shadow: 0 3px 0 rgba(46,32,64,.25); }
 body[data-mode="studio"] .stu .pgp .n { color: #c8506a; }
 body[data-mode="studio"] .stu .pgp .t { font-size: .9em; font-weight: 700; opacity: .8; margin: 2px 0; }
 body[data-mode="studio"] .stu .pgp .t.w { opacity: 1; color: #8a4a60; }
 body[data-mode="studio"] .stu .pgp .dc-btn { margin-top: 3px; }
 body[data-mode="studio"] .stu .pgb { border: 0; padding: 0; margin: 0; }
 body[data-mode="studio"] .stu .pgb:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
+body[data-mode="studio"] .stu .pig.pop { animation: pgPop .5s ease-out; transform-origin: 50% 100%; }
+@keyframes pgPop { 0% { transform: scale(1, 1); } 30% { transform: scale(1.15, .85); } 60% { transform: scale(.92, 1.1); } 100% { transform: scale(1, 1); } }
+body[data-mode="studio"] .stu .pgc.burst { animation: pgBurst .9s ease-out forwards; }
+@keyframes pgBurst { 0% { transform: translate(0, 0); opacity: 1; } 60% { transform: translate(var(--dx), var(--dy)); opacity: 1; } 100% { transform: translate(var(--dx), calc(var(--dy) + 24px)); opacity: 0; } }

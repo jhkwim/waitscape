@@ -170,5 +170,13 @@ const { SAVE, ALLOW, PIGB, DECOR: D, GACHA: GA } = new Function("C", code + "\nr
   ({ sv, w } = mk(5000, { v: 2 })); assert.deepStrictEqual([P.put(sv, w, D1), sv.funds], [0, 5000], "읽기 전용 저장");
   assert.deepStrictEqual(P.norm([1]), { n: 0, k: 0, d: "", put: 0 }, "깨진 값");
   assert.deepStrictEqual(P.norm({ n: -5, k: 2.7, d: 3, put: "x" }), { n: 0, k: 2, d: "", put: 0 });
-  ({ sv, w } = mk(5000)); P.put(sv, w, D1); assert.deepStrictEqual(SAVE.load(JSON.stringify(sv)).pig, { n: 100, k: 0, d: D1, put: 100 }, "저장 왕복"); }
+  ({ sv, w } = mk(5000)); P.put(sv, w, D1); assert.deepStrictEqual(SAVE.load(JSON.stringify(sv)).pig, { n: 100, k: 0, d: D1, put: 100 }, "저장 왕복");
+  // 🎁 열기(#255 2단계): 꽉 찼을 때만 · 선물은 GIFTS 순서 · 다 모으면 "" · 병은 0부터 · 읽기 전용이면 못 엶
+  ({ sv, w } = mk(0, { pig: { n: 1499 } })); assert.strictEqual(P.open(sv), null, "꽉 차기 전엔 못 엶");
+  const got = []; for (let i = 0; i < 5; i++) { sv.pig.n = 1500; got.push(P.open(sv).id); }
+  assert.deepStrictEqual(got, ["pg_pouch", "pg_statue", "pg_coins", "pg_safe", ""], "고른 순서 → 다 모으면 축하만");
+  assert.deepStrictEqual([sv.pig.n, sv.pig.k, P.has(sv.pig, "pg_safe"), P.has({ k: 1 }, "pg_statue"), P.has({ k: 1 }, "pg_pouch"), P.has({ k: 9 }, "ga_duck")], [0, 5, true, false, true, false]);
+  ({ sv, w } = mk(0, { v: 2, pig: { n: 1500 } })); assert.strictEqual(P.open(sv), null, "읽기 전용 저장");
+  P.GIFTS.forEach(id => { const it = D.ITEMS[id]; assert.ok(it && it.pack === "pig", id + " 저금병 팩"); assert.ok(D.ART[it.a], id + " 그림"); });
+  assert.strictEqual(D.packOpen(D.PACK.pig, 0), false, "저금병 선물은 팔지 않음"); }
 console.log("✅ studio shop safety ok");
