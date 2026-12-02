@@ -138,6 +138,7 @@ const { SAVE, ALLOW, PIGB, DECOR: D, GACHA: GA } = new Function("C", code + "\nr
 // 💰 직원 용돈(#250): 하루 용돈 = 오늘 벌이의 5%·10%(최대 300) · 결제 뒤 800 아래면 안 씀 · 읽기 전용이면 안 씀 · 지갑으로만
 { const A = ALLOW;
   assert.deepStrictEqual([A.budget(955, 0), A.budget(955, 1), A.budget(955, 2), A.budget(9999, 2), A.budget(-5, 2), A.budget(undefined, 1)], [0, 47, 95, 300, 0, 0]);
+  assert.deepStrictEqual([A.budget(150, 1), A.budget(150, 2), A.budget(100, 1), A.budget(99, 2), A.budget(150, 0), A.budget(400, 1)], [15, 30, 15, 9, 0, 20], "#253 오늘 100 넘게 벌면 최소 15·30 · 5%·10%가 더 크면 그대로");
   const mk = (funds, earned, x) => { const sv = SAVE.load(JSON.stringify(Object.assign({ funds, day: { d: "2026-12-02", earned } }, x || {}))); return { sv, w: SAVE.wallet(sv, () => {}) }; };
   let { sv, w } = mk(2000, 955);
   assert.strictEqual(A.spend(sv, w, 0, "vend"), 0, "끔이면 안 씀");

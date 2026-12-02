@@ -464,10 +464,11 @@ const SAVE = (() => {
 })();
 /* 💰 직원 용돈(jhkwim/waitscape#250): 직원이 회사 자금에서 작은 것을 스스로 사 먹음(🥤 자판기 · 🥫 동료에게 한 캔). 사장님이 ⚙ 설정에서 정함 — 기본 끔.
    lv: 0 끔 · 1 짠돌이 · 2 보통 → 하루 용돈 = 오늘 번 돈(sv.day.earned)의 5% · 10%, 최대 CAP. 결제 뒤 자금이 FLOOR 아래면 안 씀(모으는 돈을 지킴).
+   오늘 MIN_AT 이상 벌었으면 최소 MIN[lv](#253: 하루 150~200 버는 사용자도 짠돌이 한 캔 · 보통 두 캔). 오늘 = 새벽 4시 경계(TINY.dayKey — 이벤트·일보와 같음)
    하루 쓴 돈 sv.day.sp · 종류별 횟수 sv.day.sn { vend, toss } — sv.day가 날짜마다 새로 생기므로 같이 비워짐. 결제는 지갑(w.pay)만 → 읽기 전용 저장이면 안 씀 */
 const ALLOW = {
-  LV: [0, .05, .1], CAP: 300, FLOOR: 800, PRICE: { vend: 15, toss: 15 },
-  budget: (earned, lv) => Math.min(ALLOW.CAP, Math.floor(Math.max(0, +earned || 0) * (ALLOW.LV[lv] || 0))),
+  LV: [0, .05, .1], CAP: 300, FLOOR: 800, PRICE: { vend: 15, toss: 15 }, MIN: [0, 15, 30], MIN_AT: 100,
+  budget: (earned, lv) => { const e = Math.max(0, +earned || 0); return Math.min(ALLOW.CAP, Math.max(Math.floor(e * (ALLOW.LV[lv] || 0)), e >= ALLOW.MIN_AT ? ALLOW.MIN[lv] || 0 : 0)); },
   spent: sv => sv.day && Number.isFinite(sv.day.sp) && sv.day.sp > 0 ? sv.day.sp : 0,
   can: (sv, lv, p) => !!ALLOW.LV[lv] && !sv.ro && p > 0 && ALLOW.spent(sv) + p <= ALLOW.budget(sv.day && sv.day.earned, lv) && sv.funds - p >= ALLOW.FLOOR,
   spend(sv, w, lv, kind) {
@@ -5340,6 +5341,7 @@ C.registerMode({
     /* ---------- 저장 (ctx.store) ---------- */
     const readJson = (k, d) => { try { const j = JSON.parse(ctx.store.get(k, "") || "null"); return j && typeof j === "object" ? j : d; } catch { return d; } };
     const sv = SAVE.load(ctx.store.get("save", "") || "");   // 💾 위 SAVE 블록(#197 안전망)
+    const dayNow = () => TINY.dayKey(ctx.now());   // 📅 오늘(sv.day: 오늘 벌이·직원 용돈) = 새벽 4시 경계 — 이벤트·퇴근 일보·달력과 같음(#253, 전에는 자정)
     const cfgJ = readJson("cfg", null);   // rv: 👔 동물 목록 버전(2 = 새 캐릭터 4종 이후) — 그 전 저장이면 새 캐릭터를 켠 것으로(HIRE.normCfg)
     const cfg = HIRE.normCfg(Object.assign({ animals: SP.slice(), fixed: null, sound: true, frags: true, weather: false, hideText: false, rv: cfgJ ? 0 : 2 }, cfgJ || {}));   // hideText: 🤫 프로젝트·작업 문구 숨김(미니 보기도 같은 cfg)
     if (!cfg.animals.some(a => SP.includes(a))) cfg.animals = SP.slice();
@@ -5350,11 +5352,11 @@ C.registerMode({
     const flush = () => { if (!dirty || sv.ro) return; dirty = false; try { ctx.store.set("save", JSON.stringify(sv)); } catch {} };
     const maxF = () => { const v = Math.round(+cfg.floors); return v >= FLOORS_MIN && v <= FLOORS_MAX ? v : MAXF; };   // 🏢 보이는 직원 층 수
     const saveCfg = () => { try { ctx.store.set("cfg", JSON.stringify(cfg)); } catch {} };
-    if (sv.day.d !== ymd()) sv.day = { d: ymd(), earned: 0 };
+    if (sv.day.d !== dayNow()) sv.day = { d: dayNow(), earned: 0 };
     /* 💰 직원 용돈(#250 · 위 ALLOW): 판단·결제는 큰 화면에서만(미니 보기는 안 씀 — 같은 저장을 두 창이 빼지 않게). 개발용 ?tiny=vend·can이면 공짜(-1) */
     const allowLv = () => cfg.allow === 1 || cfg.allow === 2 ? cfg.allow : 0;
     const allowDev = kind => TINY.dev.has(kind === "vend" ? "vend" : "can"), allowDevAny = [...TINY.dev].some(Boolean);   // 개발용 ?tiny=가 하나라도 있으면 진짜 자금은 안 씀(뽑기 ?gacha=와 같음)
-    const allowDay = () => { if (sv.day.d !== ymd()) sv.day = { d: ymd(), earned: 0 }; };
+    const allowDay = () => { if (sv.day.d !== dayNow()) sv.day = { d: dayNow(), earned: 0 }; };
     const allowOk = kind => !mini && (allowDev(kind) || (!allowDevAny && (allowDay(), ALLOW.can(sv, allowLv(), ALLOW.PRICE[kind]))));
     function allowTry(kind, an) {   // an: 산 직원 동물(로그 한 줄 — 자금이 왜 줄었는지 보이게)
       if (mini) return 0;
@@ -5367,7 +5369,7 @@ C.registerMode({
     }
     /* 🐷 저금병(#255 · 위 PIGB·PIG_ART): 사장실 책상 옆 바닥(화분 오른쪽). 누르면 작은 판 → [💰100 넣기]. 넣기는 큰 화면에서만(미니 보기는 보기만) */
     const PIG_X = 340, pig = { el: null, hit: null, pan: null, coin: null, open: false, sig: "", B: 0 };
-    const pigDay = () => TINY.dayKey(ctx.now());
+    const pigDay = dayNow;   // 오늘 = 새벽 4시 경계(용돈·오늘 벌이와 같음, #253)
     function pigBuild(F, B) {
       Object.assign(pig, { B, sig: "", el: mkEl("img", "b pig", F, { zIndex: "8" }), coin: mkEl("img", "b pgc", F, { display: "none", zIndex: "8" }), pan: mkEl("div", "pgp", F, { display: "none", left: (PIG_X + 54) + "px", top: (B - 94) + "px" }) });
       pig.el.alt = ""; pig.el.draggable = false; pig.coin.alt = ""; pig.coin.draggable = false;
@@ -7021,6 +7023,7 @@ C.registerMode({
       if (!st) return;
       lastState = st;
       const now = ctx.now(), tc = clockT();
+      if (sv.day.d !== dayNow()) sv.day = { d: dayNow(), earned: 0 };   // 📅 보상(완료·빠른 답장·페이스)을 더하기 전에 날짜부터(#253 — 새벽 4시 직후 첫 보상이 지워지지 않게)
       if (pig.open) pigPanel();   // 🐷 열린 판: 날짜(새벽 4시)·자금이 바뀌면 바로
       pwB.read(st, now); hire.refresh();   // 👔 다른 창이 적은 첫 만남 · 마지막 본 시각 몰아 쓰기
       const list = st.sessions.map(s => classify(s, st, now));
@@ -7076,7 +7079,6 @@ C.registerMode({
       }
       if (ok) { okRun += dt; sv.paceSecs += dt; while (sv.paceSecs >= 3600) { sv.paceSecs -= 3600; wallet.earn(10); pushLog("⭐", X("페이스 준수 1시간 · +10", "On pace for an hour · +10")); } saveSoon(); }
       else if (valid) okRun = 0;
-      if (sv.day.d !== ymd()) sv.day = { d: ymd(), earned: 0 };
       /* 사장님께 질문하러 가는 직원은 한 번에 한 명 */
       const askers = floors.filter(f => f.kind === "ask").sort((a, b) => a.s.since - b.s.since);
       assignVisitor();
@@ -7199,7 +7201,7 @@ C.registerMode({
       const stallN = model.all ? model.all.filter(f => f.kind === "stall").length : 0, okMin = Math.floor(okRun / 60);
       setSec("res", "res", `<h3><span>🏆 ${X("오늘의 성과", "Today")}</span></h3><div class="log">
         <div>✅ ${X("완료", "Done")} <b>${st.done_today || 0}</b>${X("건", "")} · ${X("자금", "Funds")} <b>+${sv.day.earned}</b></div>${ALLOW.spent(sv) ? (n => `
-        <div>🧾 ${X("직원 용돈", "Staff allowance")} <b>−${ALLOW.spent(sv)}</b>${n.vend ? ` · 🥤 ${n.vend}` : ""}${n.toss ? ` · 🥫 ${n.toss}` : ""}</div>`)(sv.day.sn || {}) : ""}
+        <div>🧾 ${X("직원 용돈", "Staff allowance")} <b>−${ALLOW.spent(sv)}</b>${allowLv() ? ` / ${ALLOW.budget(sv.day.earned, allowLv())}` : ""}${n.vend ? ` · 🥤 ${n.vend}` : ""}${n.toss ? ` · 🥫 ${n.toss}` : ""}</div>`)(sv.day.sn || {}) : ""}
         <div>⭐ ${X("페이스 준수", "On pace")} <b>${okMin >= 1 ? esc(C.fmt(okRun)) : "—"}</b> ${X("연속", "streak")}</div>
         <div>💤 ${X("멈춤 의심", "Stalled")} <b style="color:${stallN ? "#c85a5a" : "inherit"}">${stallN}${X("건", "")}</b>${stallN ? " · " + X("복구 대기", "waiting") : ""}</div>
         <div>🍼 ${X("서브에이전트 투입", "Sub-agents sent")} <b>${st.today_agents || 0}</b>${X("명", "")}</div></div>`);
@@ -7227,7 +7229,7 @@ C.registerMode({
       <div class="set"><div><h4>⚙ ${X("설정 · 동물별 켜기/끄기", "Settings · animals on/off")}</h4><div class="chips">${SP.map(id => lk(id) ? `<button class="chip off lock" type="button" disabled aria-disabled="true" title="${esc(lockT)}">🔒 ${esc(aName(id))}</button>` : `<button class="chip ${on(id) ? "" : "off"}" type="button" data-act="animal" data-id="${id}">${EMO[id]} ${esc(aName(id))} ${on(id) ? "ON" : "OFF"}</button>`).join("")}</div>
         <h4 style="margin-top:8px">${X("모두 ○○로 고정", "Everyone is a …")}</h4><div class="chips"><button class="chip fx2 ${cfg.fixed ? "" : "on"}" type="button" data-act="fixed" data-id="">🎲 ${X("랜덤 (기본)", "Random")}</button>${SP.map(id => lk(id) ? `<button class="chip fx2 lock" type="button" disabled aria-disabled="true" title="${esc(aName(id) + " · " + lockT)}" aria-label="${esc(aName(id) + " · " + lockT)}">🔒</button>` : `<button class="chip fx2 ${cfg.fixed === id ? "on" : ""}" type="button" data-act="fixed" data-id="${id}" title="${esc(aName(id))}">${EMO[id]}</button>`).join("")}</div>
         <h4 style="margin-top:8px">🏢 ${X("보이는 직원 층 수", "Staff floors shown")}</h4><div class="chips">${Array.from({ length: FLOORS_MAX - FLOORS_MIN + 1 }, (_, i) => FLOORS_MIN + i).map(k => `<button class="chip fx2 ${maxF() === k ? "on" : ""}" type="button" data-act="floorscfg" data-id="${k}" title="${esc(X(`직원 층을 ${k}개까지 보여요 · 세션이 더 많으면 질문·일하는 순으로 앞에서부터 · 미니 보기는 다시 열면 반영`, `Show up to ${k} staff floors · extra sessions are cut by priority · mini view updates when reopened`))}">${k}${k === MAXF ? X(" (기본)", " (default)") : ""}</button>`).join("")}</div>
-        <h4 style="margin-top:8px">💰 ${X("직원 용돈", "Staff allowance")}</h4><div class="chips">${[[0, X("끄기 (기본)", "Off (default)"), X("직원은 돈을 쓰지 않아요", "Staff never spend")], [1, X("🪙 짠돌이", "🪙 Thrifty"), X("하루 용돈 = 오늘 번 돈의 5%", "Daily allowance = 5% of today's earnings")], [2, X("💵 보통", "💵 Normal"), X("하루 용돈 = 오늘 번 돈의 10%", "Daily allowance = 10% of today's earnings")]].map(([v, t, d]) => `<button class="chip fx2 ${allowLv() === v ? "on" : ""}" type="button" data-act="allowcfg" data-id="${v}" title="${esc(d + (v ? X(` (최대 ${ALLOW.CAP}) · 아침엔 0이고 일을 마칠수록 생겨요 · 쉬는 직원이 로비 자판기에서 음료를 사 마시거나(💰${ALLOW.PRICE.vend}) 일하는 위층 동료에게 한 캔 쏴요(💰${ALLOW.PRICE.toss}) · 자금이 ${ALLOW.FLOOR.toLocaleString("en-US")} 아래로 내려가게는 안 써요`, ` (max ${ALLOW.CAP}) · starts at 0 each morning and grows as work gets done · resting staff buy a drink at the lobby vending machine (💰${ALLOW.PRICE.vend}) or toss a can up to a busy coworker (💰${ALLOW.PRICE.toss}) · never below ${ALLOW.FLOOR.toLocaleString("en-US")} funds`) : ""))}">${t}</button>`).join("")}</div>
+        <h4 style="margin-top:8px">💰 ${X("직원 용돈", "Staff allowance")}</h4><div class="chips">${[[0, X("끄기 (기본)", "Off (default)"), X("직원은 돈을 쓰지 않아요", "Staff never spend")], [1, X("🪙 짠돌이", "🪙 Thrifty"), X("하루 용돈 = 오늘 번 돈의 5%", "Daily allowance = 5% of today's earnings")], [2, X("💵 보통", "💵 Normal"), X("하루 용돈 = 오늘 번 돈의 10%", "Daily allowance = 10% of today's earnings")]].map(([v, t, d]) => `<button class="chip fx2 ${allowLv() === v ? "on" : ""}" type="button" data-act="allowcfg" data-id="${v}" title="${esc(d + (v ? X(` (최대 ${ALLOW.CAP} · 오늘 ${ALLOW.MIN_AT} 넘게 벌면 최소 ${ALLOW.MIN[v]}) · 아침엔 0이고 일을 마칠수록 생겨요(새벽 4시에 새로) · 쉬는 직원이 로비 자판기에서 음료를 사 마시거나(💰${ALLOW.PRICE.vend}) 일하는 위층 동료에게 한 캔 쏴요(💰${ALLOW.PRICE.toss}) · 자금이 ${ALLOW.FLOOR.toLocaleString("en-US")} 아래로 내려가게는 안 써요`, ` (max ${ALLOW.CAP} · at least ${ALLOW.MIN[v]} once you earn ${ALLOW.MIN_AT} today) · starts at 0 each morning (resets at 4 AM) and grows as work gets done · resting staff buy a drink at the lobby vending machine (💰${ALLOW.PRICE.vend}) or toss a can up to a busy coworker (💰${ALLOW.PRICE.toss}) · never below ${ALLOW.FLOOR.toLocaleString("en-US")} funds`) : ""))}">${t}</button>`).join("")}</div>
         <h4 style="margin-top:8px">${X("효과", "Effects")}</h4><div class="chips"><button class="chip ${cfg.sound ? "" : "off"}" type="button" data-act="soundcfg">🔊 ${X("타자 소리", "Typing sound")} ${cfg.sound ? "ON" : "OFF"}</button><button class="chip ${cfg.frags ? "" : "off"}" type="button" data-act="fragcfg">{ } ${X("코드 조각", "Code bits")} ${cfg.frags ? "ON" : "OFF"}</button><button class="chip ${cfg.weather ? "" : "off"}" type="button" data-act="wxcfg" title="${esc(X("평소엔 달력 날씨(계절·날짜)예요. 켜면 주간 한도가 60%를 넘을 때 한도가 날씨를 정해요: 60% 구름 · 80% 비 · 90% 눈(옥상에 쌓임). 건물 밖 하늘과 창에만", "Normally the weather follows the calendar (season and date). Turn this on and the weekly limit takes over above 60%: 60% clouds · 80% rain · 90% snow on the roof. Sky and windows only"))}">🌦️ ${X("한도 날씨", "Limit weather")} ${cfg.weather ? "ON" : "OFF"}</button></div></div>
         <div><h4>🤫 ${X("화면 공유용", "For screen sharing")}</h4><div class="chips"><button class="chip ${cfg.hideText ? "" : "off"}" type="button" data-act="hidetext" title="${esc(X("켜면 회의 보드에 \"🤫 비밀 회의\"와 물결 낙서만 (✓는 그대로) · 층 이름표의 프로젝트도 숨김 · 미니 보기·퇴근 일보 카드도 같이", "Meeting boards show \"🤫 Secret meeting\" and squiggles (✓ stays), floor tags hide project names, mini view and daily report card too"))}">🤫 ${X("프로젝트·작업 문구 숨김", "Hide project & task text")} ${cfg.hideText ? "ON" : "OFF"}</button></div>
         ${drB.can ? `<h4 style="margin-top:8px">📋 ${X("퇴근 일보 · 고급: 퇴근 시각", "Daily report · advanced: clock-out time")}</h4><div class="chips">${[null, "17:00", "18:00", "18:30", "19:00", "20:00", "21:00"].map(t => `<button class="chip fx2 ${(cfg.offAt || null) === t ? "on" : ""}" type="button" data-act="offat" data-id="${t || ""}" title="${esc(t ? X(`${t}이 지나면 사장님이 일보를 들고 알려요(누르면 발표)`, `After ${t} the boss holds up the report (click to present)`) : X("기본: 오후에 45분 동안 조용하면 자동으로 알려요", "Default: notifies after 45 quiet minutes in the afternoon"))}">${t ? "⏰ " + t : X("끄기 (기본: 자동)", "Off (default: auto)")}</button>`).join("")}</div>
