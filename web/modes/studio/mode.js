@@ -3239,7 +3239,7 @@ function decorBig(h) {
       const id = b.dataset.id, p = ui.p, sl = ui.slot;
       if (!p || !sl || D.KIND[sl] !== D.ITEMS[id].slot || !boxHas(id)) return renderTray();
       const F = cell(p); if (F.s[sl]) return renderTray();
-      if (D.pull(d, id).some(at => !at.wh && at.sl === "F2")) h.rebuild();   // 다른 층·창고(화면에 없는 층도)에 있으면 회수 — 한 개뿐
+      if (D.pull(d, id).some(at => !at.wh && at.sl === "F2") || sl === "F2") h.rebuild();   // 다른 층·창고(화면에 없는 층도)에 있으면 회수 — 한 개뿐 · 🐷 바닥 소품을 바닥 2에 놓으면 기본 화분을 걷으려고 다시 지음
       F.s[sl] = id; F.at[sl] = nowS(); deliver(p, sl, id, tc); save();
       h.log(pgPk(id) ? "🐷" : "🎰", X(`${nm(id)} 놓았어요 · ${p} ${sn(sl)}`, `Placed ${nm(id)} · ${p} ${sn(sl)}`));
     }
@@ -3258,6 +3258,7 @@ function decorBig(h) {
     else if (act === "dc-sell" && d.fl[ui.p] && boxPk(d.fl[ui.p].s[ui.slot])) {   // 🎰·🐷 빼기 → 보관함(되팔기 없음)
       const F = d.fl[ui.p], id = F.s[ui.slot]; delete F.s[ui.slot]; delete F.at[ui.slot]; save();
       h.log(pgPk(id) ? "🐷" : "🎰", X(`${nm(id)} 보관함으로`, `${nm(id)} back to storage`));
+      if (ui.slot === "F2") h.rebuild();   // 바닥 2가 비면 기본 화분이 다시
     }
     else if (act === "dc-sell") {
       const F = d.fl[ui.p], id = F && F.s[ui.slot]; if (!id || !ownIt(id)) return renderTray();   // ❔ 모르는 소품은 되팔지 않음(지우면 새 버전에서 잃음)
@@ -5393,7 +5394,7 @@ C.registerMode({
     const PIG_X = 340, pig = { el: null, hit: null, pan: null, coin: null, open: false, sig: "", B: 0 };
     const pigDay = dayNow;   // 오늘 = 새벽 4시 경계(용돈·오늘 벌이와 같음, #253)
     function pigBuild(F, B) {
-      Object.assign(pig, { B, sig: "", x: mini ? 9 : PIG_X, sc: mini ? 1.4 : 2.5, el: mkEl("img", "b pig", F, { zIndex: "8" }), coin: mkEl("img", "b pgc", F, { display: "none", zIndex: "8" }), pan: mkEl("div", "pgp", F, { display: "none", left: (PIG_X + 54) + "px", top: (B - 4) + "px" }) });   // 판 아래쪽을 바닥선에 맞춤(줄이 늘면 위로 자람)   // 📌 미니 보기: 카메라가 사장실 왼쪽만 비춰서 책상 왼쪽 끝에 작게(#255 2단계)
+      Object.assign(pig, { B, sig: "", x: mini ? 26 : PIG_X, sc: mini ? 1.3 : 2.5, y: mini ? B - 26 : B, el: mkEl("img", "b pig", F, { zIndex: "8" }), coin: mkEl("img", "b pgc", F, { display: "none", zIndex: "8" }), pan: mkEl("div", "pgp", F, { display: "none", left: (PIG_X + 54) + "px", top: (B - 4) + "px" }) });   // 판 아래쪽을 바닥선에 맞춤(줄이 늘면 위로 자람)   // 📌 미니 보기: 카메라가 사장실 왼쪽만 비추고 아래는 소식 줄이 덮어서 책상 위 왼쪽 끝에 작게(#255 2단계)
       pig.el.alt = ""; pig.el.draggable = false; pig.coin.alt = ""; pig.coin.draggable = false;
       const c = WB.pix({ r: [".KK.", "KYYK", "KYWK", ".KK."], p: { K: "#2e2040", Y: "#ffd23f", W: "#fff6c0" } }, 3); pig.coin.src = c.url; sty(pig.coin, "width", c.w + "px"); sty(pig.coin, "height", c.h + "px");
       if (!mini) { pig.hit = mkEl("button", "pk-hit pgb", F, { left: (PIG_X + 7) + "px", top: (B - 64) + "px", width: "40px", height: "64px", zIndex: "61" }); pig.hit.type = "button"; pig.hit.dataset.act = "pig"; }   // 넣기는 큰 화면만(미니 보기는 보기만) · 버튼이라 Tab·Enter로도
@@ -5402,7 +5403,7 @@ C.registerMode({
     function pigDraw() {
       if (!pig.el) return;
       const p = PIGB.norm(sv.pig), full = PIGB.full(p), lv = p.n > 0 ? Math.max(1, Math.round(PIG_ART.GL * PIGB.lvl(p))) : 0, k = lv + "|" + full;
-      if (pig.sig !== k) { pig.sig = k; const a = WB.pix(PIG_ART.at(lv, full), pig.sc); pig.el.src = a.url; sty(pig.el, "width", a.w + "px"); sty(pig.el, "height", a.h + "px"); sty(pig.el, "left", pig.x + "px"); sty(pig.el, "top", (pig.B - a.h) + "px"); }
+      if (pig.sig !== k) { pig.sig = k; const a = WB.pix(PIG_ART.at(lv, full), pig.sc); pig.el.src = a.url; sty(pig.el, "width", a.w + "px"); sty(pig.el, "height", a.h + "px"); sty(pig.el, "left", pig.x + "px"); sty(pig.el, "top", (pig.y - a.h) + "px"); }
       if (pig.hit) pig.hit.title = pig.hit.ariaLabel = X(`🐷 저금병 ${p.n.toLocaleString("en-US")} / ${PIGB.GOAL.toLocaleString("en-US")} · 눌러서 넣기`, `🐷 Piggy jar ${p.n.toLocaleString("en-US")} / ${PIGB.GOAL.toLocaleString("en-US")} · click to save`);
       if (pig.open) pigPanel();
     }
@@ -7063,6 +7064,7 @@ C.registerMode({
       const now = ctx.now(), tc = clockT();
       if (sv.day.d !== dayNow()) sv.day = { d: dayNow(), earned: 0 };   // 📅 보상(완료·빠른 답장·페이스)을 더하기 전에 날짜부터(#253 — 새벽 4시 직후 첫 보상이 지워지지 않게)
       if (pig.open) pigPanel();   // 🐷 열린 판: 날짜(새벽 4시)·자금이 바뀌면 바로
+      if (mini) { const j = readJson("save", null); if (j) { sv.pig = PIGB.norm(j.pig); pigDraw(); } }   // 📌 미니 보기는 큰 창이 넣거나 연 저금병을 저장에서 다시 읽음
       pwB.read(st, now); hire.refresh();   // 👔 다른 창이 적은 첫 만남 · 마지막 본 시각 몰아 쓰기
       const list = st.sessions.map(s => classify(s, st, now));
       wbT.sweep(tc);
