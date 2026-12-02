@@ -2798,7 +2798,7 @@ const DECOR = (() => {
   const HQ = [":boss", ":lobby"], isHQ = p => p === ":boss" || p === ":lobby";
   const HQ_SLOTS = ["W1", "W2", "F1", "F2"];
   const slotsFor = p => isHQ(p) ? HQ_SLOTS : SLOTS;
-  const HQ_AT = { ":boss": B => ({ W1: { x: 477, y: 24 }, W2: { x: 305, y: 24 }, F1: { x: 410, y: B - 2 }, F2: { x: 502, y: B - 2 } }),   // 바닥 2는 질문 자리(ASK_X 598) 왼쪽 — 질문하는 직원이 소품을 가리지 않게
+  const HQ_AT = { ":boss": B => ({ W1: { x: 477, y: 24 }, W2: { x: 305, y: 24 }, F1: { x: 432, y: B - 2 }, F2: { x: 502, y: B - 2 } }),   // 바닥 1은 🐷 저금병(x 340~390, #255) 오른쪽   // 바닥 2는 질문 자리(ASK_X 598) 왼쪽 — 질문하는 직원이 소품을 가리지 않게
     ":lobby": B => ({ W1: { x: 66, y: 44 }, W2: { x: 505, y: 24 }, F1: { x: 66, y: B - 2 }, F2: { x: 455, y: B - 2 } }) };
   const bigAt = (slot, B, p) => (isHQ(p) ? HQ_AT[p](B) : { W1: { x: 296, y: 24 }, W2: { x: 600, y: 2 }, D1: { x: 320, y: B - 26 }, F1: { x: 160, y: B - 2 }, F2: { x: 618, y: B - 2 } })[slot];
   const MINI = { W1: { x: 69, y: 27 }, W2: { x: 207, y: 30 }, D1: { x: 57, y: 102 }, F1: { x: 33, y: 132 }, F2: { x: 194, y: 132 } };
@@ -5369,17 +5369,17 @@ C.registerMode({
     const PIG_X = 340, pig = { el: null, hit: null, pan: null, coin: null, open: false, sig: "", B: 0 };
     const pigDay = () => TINY.dayKey(ctx.now());
     function pigBuild(F, B) {
-      Object.assign(pig, { B, sig: "", el: mkEl("img", "b pig", F, { zIndex: "7" }), coin: mkEl("img", "b pgc", F, { display: "none", zIndex: "8" }), pan: mkEl("div", "pgp", F, { display: "none", left: (PIG_X + 54) + "px", top: (B - 94) + "px" }) });
+      Object.assign(pig, { B, sig: "", el: mkEl("img", "b pig", F, { zIndex: "8" }), coin: mkEl("img", "b pgc", F, { display: "none", zIndex: "8" }), pan: mkEl("div", "pgp", F, { display: "none", left: (PIG_X + 54) + "px", top: (B - 94) + "px" }) });
       pig.el.alt = ""; pig.el.draggable = false; pig.coin.alt = ""; pig.coin.draggable = false;
       const c = WB.pix({ r: [".KK.", "KYYK", "KYWK", ".KK."], p: { K: "#2e2040", Y: "#ffd23f", W: "#fff6c0" } }, 3); pig.coin.src = c.url; sty(pig.coin, "width", c.w + "px"); sty(pig.coin, "height", c.h + "px");
-      pig.hit = mkEl("div", "pk-hit", F, { left: (PIG_X + 7) + "px", top: (B - 64) + "px", width: "40px", height: "64px", zIndex: "61" }); pig.hit.dataset.act = "pig";
+      if (!mini) { pig.hit = mkEl("button", "pk-hit pgb", F, { left: (PIG_X + 7) + "px", top: (B - 64) + "px", width: "40px", height: "64px", zIndex: "61" }); pig.hit.type = "button"; pig.hit.dataset.act = "pig"; }   // 넣기는 큰 화면만(미니 보기는 보기만) · 버튼이라 Tab·Enter로도
       pigDraw();
     }
     function pigDraw() {
       if (!pig.el) return;
       const p = PIGB.norm(sv.pig), full = PIGB.full(p), lv = p.n > 0 ? Math.max(1, Math.round(PIG_ART.GL * PIGB.lvl(p))) : 0, k = lv + "|" + full;
       if (pig.sig !== k) { pig.sig = k; const a = WB.pix(PIG_ART.at(lv, full), 2.5); pig.el.src = a.url; sty(pig.el, "width", a.w + "px"); sty(pig.el, "height", a.h + "px"); sty(pig.el, "left", PIG_X + "px"); sty(pig.el, "top", (pig.B - a.h) + "px"); }
-      pig.hit.title = X(`🐷 저금병 ${p.n.toLocaleString("en-US")} / ${PIGB.GOAL.toLocaleString("en-US")} · 눌러서 넣기`, `🐷 Piggy jar ${p.n.toLocaleString("en-US")} / ${PIGB.GOAL.toLocaleString("en-US")} · click to save`);
+      if (pig.hit) pig.hit.title = pig.hit.ariaLabel = X(`🐷 저금병 ${p.n.toLocaleString("en-US")} / ${PIGB.GOAL.toLocaleString("en-US")} · 눌러서 넣기`, `🐷 Piggy jar ${p.n.toLocaleString("en-US")} / ${PIGB.GOAL.toLocaleString("en-US")} · click to save`);
       if (pig.open) pigPanel();
     }
     function pigPanel() {
@@ -5397,7 +5397,7 @@ C.registerMode({
       const p = sv.pig; dcB.float(-a); dirty = true; flush();
       pushLog("🐷", X(`저금병에 −${a} (${p.n.toLocaleString("en-US")} / ${PIGB.GOAL.toLocaleString("en-US")})`, `Piggy jar −${a} (${p.n.toLocaleString("en-US")} / ${PIGB.GOAL.toLocaleString("en-US")})`));
       if (PIGB.full(p)) pushLog("🎉", X("저금병이 꽉 찼어요!", "The piggy jar is full!"));
-      if (animOn()) { const c = pig.coin; sty(c, "left", (PIG_X + 21) + "px"); sty(c, "top", (pig.B - 86) + "px"); sty(c, "display", "block"); c.classList.remove("go"); void c.offsetWidth; c.classList.add("go"); doc.defaultView.setTimeout(() => sty(c, "display", "none"), 700); }   // 머리 위에서 동전이 쏙(정수리 구멍)
+      if (animOn()) { const c = pig.coin; sty(c, "left", (PIG_X + 21) + "px"); sty(c, "top", (pig.B - 86) + "px"); sty(c, "display", "block"); c.classList.remove("go"); void c.offsetWidth; c.classList.add("go"); doc.defaultView.clearTimeout(pig.tm); pig.tm = doc.defaultView.setTimeout(() => sty(c, "display", "none"), 700); }   // 연달아 넣어도 앞 타이머가 새 동전을 끊지 않게   // 머리 위에서 동전이 쏙(정수리 구멍)
       pigDraw(); renderHud();
     }
 
@@ -7021,6 +7021,7 @@ C.registerMode({
       if (!st) return;
       lastState = st;
       const now = ctx.now(), tc = clockT();
+      if (pig.open) pigPanel();   // 🐷 열린 판: 날짜(새벽 4시)·자금이 바뀌면 바로
       pwB.read(st, now); hire.refresh();   // 👔 다른 창이 적은 첫 만남 · 마지막 본 시각 몰아 쓰기
       const list = st.sessions.map(s => classify(s, st, now));
       wbT.sweep(tc);

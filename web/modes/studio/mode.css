@@ -736,3 +736,5 @@ body[data-mode="studio"] .stu .pgp .n { color: #c8506a; }
 body[data-mode="studio"] .stu .pgp .t { font-size: .9em; font-weight: 700; opacity: .8; margin: 2px 0; }
 body[data-mode="studio"] .stu .pgp .t.w { opacity: 1; color: #8a4a60; }
 body[data-mode="studio"] .stu .pgp .dc-btn { margin-top: 3px; }
+body[data-mode="studio"] .stu .pgb { border: 0; padding: 0; margin: 0; }
+body[data-mode="studio"] .stu .pgb:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
