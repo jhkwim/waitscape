@@ -20,7 +20,7 @@
  * - `@since 1.x` = 그 minor에서 추가됨.
  */
 
-import type { State, Session, Agent, Health, Provider, ProviderCapability } from "./state";
+import type { State, Session, Agent, Health, Provider, ProviderCapability, Risk } from "./state";
 import type { Trace } from "./trace";
 import type { DayLog } from "./daylog";
 
@@ -326,6 +326,12 @@ export interface CoreLib {
   /** 관제 인박스 순서. seen = { sid: since } 본 항목(빠짐). 추정·idle·8시간 넘은 완료는 없음 @since 1.8 */
   inboxQueue(sessions: Session[] | null | undefined, now: number, seen?: Record<string, number>): InboxItem[];
   readonly INBOX_KINDS: InboxItem["kind"][];
+  /** 💂 유효한 위험 판정(session.risk)이면 그것, 아니면 null @since 1.11 */
+  riskOf(s: Session | null | undefined): Risk | null;
+  /** 🚦 지금 묻는 권한이 바로 그 위험한 도구인가(needs_input + ask "permission" + risk.n === tools) @since 1.11 */
+  riskAsk(s: Session | null | undefined): Risk | null;
+  /** "🗑️ 삭제 명령 · 🔐 시크릿 노출"(지금 언어, 아는 코드만) @since 1.11 */
+  riskText(r: Risk | null | undefined, sep?: string): string;
   /** @trusted 관제 인박스(코어가 본 항목을 기억, 기본 모드에만 — 외부 모드는 inboxQueue로 순서만). go = N, skip = Shift+N, mark = 본 것으로 @since 1.8 */
   readonly inbox?: { list(): InboxItem[]; go(): InboxItem | null; skip(): InboxItem | null; mark(sid: string): boolean };
   /** 세션 목록용 배지 HTML (`<span class="core-provider" data-provider>`). 기본: Claude 하나뿐이면 "" */

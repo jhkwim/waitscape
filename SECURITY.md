@@ -26,6 +26,7 @@ This is a personal project with no formal SLA; we aim to respond within 7 days a
 특히 관심 있는 영역 / Areas of particular interest:
 - 외부 모드 샌드박스 탈출(iframe → 호스트 데이터·네트워크) — 알려진 한계: 브라우저 버전의 iframe 자기 이동(MODES.md §7)
 - `/state`·`/trace`의 마스킹 우회(프롬프트·명령에 든 시크릿 노출)
+- 💂 위험 판정(`session.risk`)으로 명령·파일 경로·시크릿 원문이 새는 경우 — 훅은 분류 코드(`del`·`secret` 등)만 기록합니다 / leaking raw commands, paths or secrets through the risk check (`session.risk`); the hook records classification codes only
 - 로컬 서버 `Host` 검사 우회(DNS 리바인딩), 경로 탈출(`/_modes/…`)
 - 사용 한도 조회 토큰의 노출(디스크·로그·프론트)
 

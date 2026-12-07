@@ -32,6 +32,7 @@ pub mod provider;
 pub mod py;
 pub mod redact;
 pub mod report;
+pub mod risk;
 pub mod term;
 pub mod text;
 pub mod trace;

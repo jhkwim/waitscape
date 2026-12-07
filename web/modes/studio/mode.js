@@ -543,6 +543,15 @@ const fastReply = (wait, n) => wait >= 0 && wait <= FAST.SEC ? { amt: fastOf((n 
    AI가 생각하는 게 아니라 명령 결과를 기다리는 것. 10분↑(stall)은 Bash 시간 제한(최대 10분)을 넘긴 것이라 그대로 💤 */
 const waitTool = s => { const h = s && s.health; return h && h.level === "slow" && typeof h.tool === "string" && h.tool ? h.tool : null; };
 const fastAsk = s => !!s && s.ask !== "permission" && (s.ask === "question" || s.confidence !== "guess");
+/* 💂 경비원 출동(순수, #263): 세션들 → 새 위험(danger) 판정 [{sid, r}]. seen: sid → {k: 판정 키(n|ts), t: 마지막 출동 시각}을 갱신.
+   30초 넘게 지난 판정(다시 연 화면)·같은 세션 60초 안 반복은 출동하지 않고 본 것으로만. 판정은 분류 코드뿐(원문 없음, Core.riskOf) */
+const GUARD = { FRESH: 30, GAP: 60, SHOW: 8, RUN: 1.6, STALE: 120 };   // STALE: 질문 말풍선 때문에 기다린 알림도 2분 지나면 버림
+const guardNew = (ss, now, seen) => { const out = [];
+  for (const s of ss || []) { const r = s && C.riskOf(s); if (!r || r.lvl !== "danger") continue;
+    const k = r.n + "|" + r.ts, p = seen.get(s.sid); if (p && p.k === k) continue;
+    const go = now - r.ts <= GUARD.FRESH && !(p && now - p.t < GUARD.GAP);
+    seen.set(s.sid, { k, t: go ? now : p ? p.t : -1e9 }); if (go) out.push({ sid: s.sid, r }); }
+  return out; };
 /* ✍️ MCP 보고(session.report, @unstable): AI가 waitscape_status·waitscape_board로 직접 쓴 제목·단계·보드·큰 일.
    문자열은 서버가 정화·마스킹·절단한 값 → 화면엔 esc()·textContent로만(링크·마크다운 해석 없음) */
 const repOf = s => { const r = s && s.report; return r && typeof r === "object" ? r : null; };
@@ -3359,6 +3368,9 @@ const TINY = (() => {
   ART.mopB = { r: ART.mop.r.slice(0, 11).concat([".KK......KK."]), p: ART.mop.p };
   ART.broom = { r: ["K.......", ".K......", "..K.....", "...K....", "....K...", "...YYY..", "..YYYYY.", ".YYYYYYY"], p: { K: "#8a5a3a", Y: "#e8c15a" } };
   ART.catB = { r: ART.catA.r.slice(0, 13).concat(["..KGK..KGK.KGK..KGK.", "..KK....KK.KK....KK."]), p: ART.catA.p };
+  /* 💂 경비원(#263): 두 발로 선 셰퍼드(검은 귀·검은 주둥이·황갈색 뺨) 제복 차림(모자 배지 · 흰 셔츠 · 금색 벨트). B = 걸음(왼발 들기) */
+  ART.gdDog = { r: ["....KKKKKKKK....", "K..KNNNNNNNNK..K", "KBKNNNNYYNNNNKBK", "KBKNNNNYYNNNNKBK", "KKKKKKKKKKKKKKKK", ".KBTTTTBBTTTTBK.", ".KBTWKTBBTWKTBK.", ".KTTKKTBBTKKTTK.", "..KTTBBBBBBTTK..", "..KTTBBKKBBTTK..", "..KTtBBPBBtTTK..", "...KKTTTTTTKK...", "....KKKKKKKK....", "...KNNNWWNNNK...", "..KNNNNWWNNYNK..", ".KNKNNNNNNNNKNK.", ".KNKNNNNNNNNKNK.", ".KTKYYYYKYYYKTK.", "..KKnnnnnnnnKK..", "...KnnnnKnnnK...", "...KnnnK.KnnK...", "..KBBBBK.KBBBK..", "..KKKKKK.KKKKK.."], p: {K,N:"#34457f",n:"#25305c",Y:"#ffd23f",T:"#c98a4a",t:"#f0cf9a",B:"#3b2a22",W:"#ffffff",P:"#ff8ab0"} };
+  ART.gdDogB = { r: ART.gdDog.r.slice(0, 21).concat(["....KBBK.KBBBK..", "....KKKK.KKKKK.."]), p: ART.gdDog.p };
   const MUG = ["#fff8e8", "#ffc8d8", "#cfe6ff", "#fff1a8"];
   const CUP_X = [421, 487, 437, 453];   // 잔 왼쪽 x(책상 cx 420 기준): 직원 오른쪽 · 모니터 아래(받침 472~484 비킴) · 머그(508~) 앞까지
   const CUP_SEC = 1200, CUP_MAX = 4, KEEP = 14, VER = 1, P_MAX = 60, S_MAX = 100, S_AWAY = 2 * 86400;
@@ -3454,6 +3466,8 @@ function tinyBig(h) {
         c.beam = mkEl("div", "b tn-beam", fl.F, { display: "none" });
         c.el = mkEl("img", "b tn-cat", fl.F, { display: "none", pointerEvents: "none" }); c.el.alt = ""; c.el.draggable = false; c.el.title = X("야간 경비 고양이", "Night guard cat");
         c.bub = mkEl("div", "bub tn-bub", fl.F, { display: "none" });
+        c.sign = mkEl("div", "b tn-sign", fl.F, { display: "none" }, "<b></b><small></small>");   // 💂 위험 알림 표지판(#263)
+        c.gd = mkEl("img", "b tn-gd", fl.F, { display: "none", pointerEvents: "none" }); c.gd.alt = ""; c.gd.draggable = false;   // 💂 경비원
         G.mug = mkEl("div", "b tn-mug", fl.F, { left: T_.MUG_X + "px", top: (fl.B - 26 - 27) + "px" }, "<img alt=\"\" draggable=\"false\"><b></b>"); G.mug.firstChild.src = WB.pix(T_.ART.mugB, 3).url;   // ☕ 누르면 문구 순환
         G.mugT = mkEl("div", "b tn-mugt", fl.F, { display: "none" });   // 전체 문구(2.5초)
         G.cake = mkEl("div", "b tn-cake", fl.F, { left: T_.CAKE_X + "px", top: (fl.B - 26 - 14) + "px", display: "none" }); G.cake.innerHTML = `<img alt="" src="${WB.pix(T_.ART.cake, 2).url}"><span></span><em></em>`;
@@ -3554,6 +3568,35 @@ function tinyBig(h) {
       sty(M.el, "left", Math.round(x) + "px"); sty(M.el, "top", (me.B - M.h - (wk ? 2 : 0)) + "px");
       sty(M.br, "transform", `rotate(${wk ? 12 : -10}deg)`); sty(M.dust, "left", (wk ? -14 : -8) + "px"); sty(M.dust, "opacity", wk ? ".9" : ".5"); }
   };   // 🔦 고양이를 누르면 한마디
+  /* 💂 경비원(#263): 직원이 위험한 도구(danger)를 쓰면 제복 차림 셰퍼드 경비원이 표지판을 들고 사장실로 달려와 8초 동안 알림(낮에도).
+     표지판엔 종류·층·몇 번째 도구만(원문 없음). 여럿이면 차례로. 끔(cfg.guard)·🙈·📋 일보 중이면 줄 세우지 않고 본 것으로. 동작 줄이기면 서서 표지판만.
+     ?tiny=guard: 끝나면 다시(캡처용) */
+  const gSeen = new Map(), gQ = []; let gA = null;
+  const guard = (now, tc, anim, hid) => {
+    const c = G.cat; if (!c) return false;
+    const off = hid || !!(h.dr && h.dr()) || !h.guard(), add = guardNew([...cur.values()].map(f => f.s), now, gSeen);
+    if (off) { gQ.length = 0; gA = null; }
+    else for (const it of add) if (!gQ.some(q => q.sid === it.sid)) gQ.push(it);
+    if (gA && tc - gA.t0 >= GUARD.SHOW) gA = dev.has("guard") && cur.has(gA.sid) ? Object.assign(gA, { t0: tc }) : null;
+    while (gQ.length && now - gQ[0].r.ts > GUARD.STALE) gQ.shift();   // 오래 기다린 알림은 늦게 알리지 않음
+    if (!gA && gQ.length && !(h.askSid && h.askSid())) gA = Object.assign(gQ.shift(), { t0: tc });
+    /* 질문 말풍선이 떠 있으면: 그 직원의 알림이면 말풍선(🚦 무채색 서류)이 대신 알리므로 끝내고, 다른 직원 것이면 말풍선이 걷힐 때까지 멈춤(처음부터 다시) */
+    const ak = h.askSid ? h.askSid() : "";
+    if (ak) { if (gA && gA.sid === ak) gA = null; else if (gA) gA.t0 = tc; for (let i = gQ.length - 1; i >= 0; i--) if (gQ[i].sid === ak) gQ.splice(i, 1); }
+    if (!gA || ak) { sty(c.sign, "display", "none"); sty(c.gd, "display", "none"); return false; }
+    const u = tc - gA.t0, run = anim && u < GUARD.RUN, GX = 500, sc = 3;   // 사장실 바닥: 돼지 저금통 오른쪽 · 질문하러 온 직원 자리(엘리베이터 앞) 왼쪽
+    const x = run ? lerp(T_.X0, GX, u / GUARD.RUN) : GX, art = run && Math.floor(u * 8) % 2 ? T_.ART.gdDogB : T_.ART.gdDog;
+    const bob = run ? (Math.floor(u * 8) % 2 ? 2 : 0) : anim ? Math.round(Math.abs(Math.sin(u * 5)) * 2) : 0;   // 달리며 들썩 · 도착하면 표지판을 흔들며 콩콩
+    const p = WB.pix(art, sc), top = c.B - p.h + 1 - bob, xl = Math.round(x - p.w / 2);
+    if (c.gd._u !== p.url) { c.gd._u = p.url; c.gd.src = p.url; }
+    sty(c.gd, "display", "block"); sty(c.gd, "left", xl + "px"); sty(c.gd, "top", top + "px"); sty(c.gd, "width", p.w + "px"); sty(c.gd, "height", p.h + "px");
+    const what = C.riskText(gA.r), where = h.where(gA.sid), nth = X(`${gA.r.n}번째 도구`, `tool #${gA.r.n}`), k = what + where + nth;
+    if (c.sign._k !== k) { c.sign._k = k; txt(c.sign.firstChild, "🚨 " + what); txt(c.sign.lastChild, `${where} · ${nth}`); c.sign.title = X("💂 위험 알림 — 막지 않고 알리기만 해요", "💂 Risk alert — it only tells, never blocks"); }
+    const pawX = xl + 13.5 * sc, pawY = top + 17 * sc;   // 오른손(앞발)에 든 막대 끝
+    sty(c.sign, "display", "block"); sty(c.sign, "left", Math.round(pawX + (anim && !run ? Math.round(Math.sin(u * 5) * 2) : 0)) + "px"); const stick = Math.round(pawY - top + 4); if (c.sign._st !== stick) { c.sign._st = stick; c.sign.style.setProperty("--stick", stick + "px"); }   // 막대: 손에서 머리 위까지
+    sty(c.sign, "top", Math.round(top - 4 - c.sign.offsetHeight) + "px");
+    return true;
+  };
   function frame(T, tc, anim) {
     if (!G) return;
     const now = ctx.now(), hid = h.hidden();   // 🙈 눈치 모드: 모두 숨김
@@ -3572,6 +3615,7 @@ function tinyBig(h) {
     bldg(now, tc, anim, hid);   // 🏢 건물 묶음
     boss(now, tc, anim, hid);   // 👔 사장님 머그·기념일 케이크
     if (T_.fri && !hid && G.fl.length) h.spot("aloha");   // 📔 🌺 금요일 셔츠(직원 층이 있을 때)
+    guard(now, tc, anim, hid);   // 💂 위험 알림(순찰 고양이와 따로)
     const c = G.cat; if (!c) return;
     const on = (dev.has("night") || T_.night(new Date(now * 1000))) && !hid;
     if (!on) { [c.el, c.beam, c.bub].forEach(e => sty(e, "display", "none")); return; }
@@ -5372,7 +5416,7 @@ C.registerMode({
     const sv = SAVE.load(ctx.store.get("save", "") || "");   // 💾 위 SAVE 블록(#197 안전망)
     const dayNow = () => TINY.dayKey(ctx.now());   // 📅 오늘(sv.day: 오늘 벌이·직원 용돈) = 새벽 4시 경계 — 이벤트·퇴근 일보·달력과 같음(#253, 전에는 자정)
     const cfgJ = readJson("cfg", null);   // rv: 👔 동물 목록 버전(2 = 새 캐릭터 4종 이후) — 그 전 저장이면 새 캐릭터를 켠 것으로(HIRE.normCfg)
-    const cfg = HIRE.normCfg(Object.assign({ animals: SP.slice(), fixed: null, sound: true, frags: true, weather: false, hideText: false, rv: cfgJ ? 0 : 2 }, cfgJ || {}));   // hideText: 🤫 프로젝트·작업 문구 숨김(미니 보기도 같은 cfg)
+    const cfg = HIRE.normCfg(Object.assign({ animals: SP.slice(), fixed: null, sound: true, frags: true, weather: false, hideText: false, guard: true, rv: cfgJ ? 0 : 2 }, cfgJ || {}));   // hideText: 🤫 프로젝트·작업 문구 숨김(미니 보기도 같은 cfg)
     if (!cfg.animals.some(a => SP.includes(a))) cfg.animals = SP.slice();
     if (mini) cfg.sound = false;   // 📌 소리는 메인 창만
     let dirty = false;
@@ -5675,7 +5719,7 @@ C.registerMode({
       toMain: mini ? () => { try { ctx0.store.set("gaOpen", String(Date.now())); } catch {} if (ctx.api.showMain) ctx.api.showMain(); } : null });   /* 브라우저 PiP는 신호만 — 옆 큰 탭이 엶 */   // 📌 미니 보기: 뽑기 기계 → 큰 창에서 뽑기 판(#240)
     const hbB = habitBig({ ctx, mkEl, sty, txt, X, setP, hidden: () => !!(NX.hidden || NX.mode), pwPh: () => pwB.phase(),
       aiSt: (fl, f, tc, anim) => !!fl.aib && WB.aiStretch(aiT.get(f.sid), tc, !anim) });   // 🐾 새 직원 버릇(#85)
-    const tnB = tinyBig({ spot: id => spB.see(id), ctx, doc, mkEl, sty, html, X, clockT, kick: () => { if (!animOn()) staticDraw(); }, floors: () => model.floors, hidden: () => !!(NX.hidden || NX.mode), askOn: () => !!askb && askb.style.display !== "none", actors, dr: () => drB.active(), setP, put, txt, view, wk: () => pwB.wk(), night: () => pwB.night(), out: () => pwB.out(), door: () => car.door, boss: () => bossAct, cof: () => pkB.bossCof(), pkBub: () => pkB.bossBub() });   // ☕ 깨알 디테일: 빈 잔 · 연속 출근 달력 · 야간 경비 고양이 · 🗂️ 책상 묶음(서류·겉옷·깃발·로봇 배터리)
+    const tnB = tinyBig({ guard: () => cfg.guard !== false, askSid: () => askb && askb.style.display !== "none" ? askb.dataset.sid || "" : "", where: sid => { const fi = floorIdx.get(sid), f = fi != null ? model.floors[fi] : null; return fi != null && fi < nSess ? (nSess + 2 - fi) + "F" : cfg.hideText || !f ? "🤫" : cut(f.s.project, 4); }, spot: id => spB.see(id), ctx, doc, mkEl, sty, html, X, clockT, kick: () => { if (!animOn()) staticDraw(); }, floors: () => model.floors, hidden: () => !!(NX.hidden || NX.mode), askOn: () => !!askb && askb.style.display !== "none", actors, dr: () => drB.active(), setP, put, txt, view, wk: () => pwB.wk(), night: () => pwB.night(), out: () => pwB.out(), door: () => car.door, boss: () => bossAct, cof: () => pkB.bossCof(), pkBub: () => pkB.bossBub() });   // ☕ 깨알 디테일: 빈 잔 · 연속 출근 달력 · 야간 경비 고양이 · 🗂️ 책상 묶음(서류·겉옷·깃발·로봇 배터리)
     const lfB = lifeBig({ ctx, mkEl, sty, hidden: () => !!(NX.hidden || NX.mode || (ctx.nunchi && ctx.nunchi.on)), dr: () => drB.active(), night: () => pwB.night(), out: () => pwB.out(), wet: () => pwB.wet() });   // 🌱 공간의 생활감: 거미·무당벌레·나방·화분 살랑·달팽이·창밖
     const plB = palsBig({ allow: (k, an) => allowTry(k, an), ctx, mkEl, sty, txt, X, setP, put, clockT, actors, floors: () => model.floors, FL: () => FL, hidden: () => !!(NX.hidden || NX.mode), busy: () => drB.active() || trB.active() || ["out", "reset"].includes(pwB.phase()) });   // 🤝 직원끼리: 층 너머 하이파이브 · 🍪 간식 내려보내기 · 하품 전염
     const trB = treatBig({ bossAct: () => bossAct, ctx, doc, mkEl, sty, txt, html, X, view, clockT, actors, setP, put, bubble, tagOn, dropActor, mkActor, animalOf, aName, model: () => model, parentFor: (...a) => parentFor(...a),   // 🍩 간식 · 🍖 회식 · 📷 회식 사진
@@ -6518,7 +6562,10 @@ C.registerMode({
         const perm = s && s.ask === "permission", wait = s && s.since ? Math.max(0, ctx.now() - s.since) : 0;   // ⏱ 기다린 시간(관제 인박스와 같은 기준)
         const pm = perm && /permission to use (\S+)/i.exec(s.note || "");   // 알림 원문(훅이 일부만 등록된 경우)이면 도구 이름만
         const q = s && s.note ? (pm ? X(`${pm[1]} 써도 될까요?`, `May I use ${pm[1]}?`) : perm ? X(`해도 될까요? — ${s.note}`, `May I? — ${s.note}`) : s.note) : X("확인이 필요해요", "Needs your input");   // 🔑 권한이면 무엇을 허락받는지 (#120)
-        const h = `<span class="hd" style="background:${PROV[f.pk].c}">${f.shiny ? "✨" : ""}${EMO[f.animal]} ${esc(aName(f.animal))} · ${esc(f.pname)} ${askIco(s && s.ask)}${perm ? " " + X("권한", "permission") : ""}${s && s.confidence === "guess" ? " " + X("(추정)", "(guess)") : ""}</span>` +
+        const rk = cfg.guard !== false && C.riskAsk(s), rkC = rk ? "rk-" + rk.lvl : "";   // 🚦 위험한 권한 요청(#267): 무채색 서류 · ⚠ 머리표 · 종류 줄(코드만 — 원문은 새로 보이지 않음)
+        if (askb._rk !== rkC) { askb.classList.remove("risk", "rk-danger", "rk-warn"); if (rk) askb.classList.add("risk", rkC); askb._rk = rkC; }
+        const h = (rk ? `<span class="rk">⚠ ${rk.lvl === "danger" ? X("위험한 요청", "Risky request") : X("주의할 요청", "Check this one")} · ${esc(C.riskText(rk))}</span>` : "") +
+          `<span class="hd" style="background:${rk ? "#55555f" : PROV[f.pk].c}">${f.shiny ? "✨" : ""}${EMO[f.animal]} ${esc(aName(f.animal))} · ${esc(f.pname)} ${askIco(s && s.ask)}${perm ? " " + X("권한", "permission") : ""}${s && s.confidence === "guess" ? " " + X("(추정)", "(guess)") : ""}</span>` +
           `<span class="q">${esc(q)}</span>${canTerm ? `<button class="btn" type="button" data-act="term" data-sid="${esc(asker.sid)}">🖥️ ${muxOf(s) ? X(`${muxOf(s)}로 이동`, `Go to ${muxOf(s)}`) : X("터미널로 이동", "Go to terminal")}</button>` : ""}` +
           `<span class="hint">${perm ? (muxOf(s) ? X(`${muxOf(s)}에서 허락해 주세요`, `Please approve in ${muxOf(s)}`) : X("터미널에서 허락해 주세요", "Please approve in the terminal")) : muxOf(s) ? X(`${muxOf(s)}에서 답해 주세요`, `Please answer in ${muxOf(s)}`) : X("터미널에서 답해 주세요", "Please answer in the terminal")}${wait >= 60 ? ` · ⏱ ${X(`${Math.floor(wait / 60)}분째`, `${Math.floor(wait / 60)}m`)}` : ""}</span>`;
         setAge(askb, ageCls(wait)); html(askb, h); sty(askb, "display", "block"); askb.dataset.sid = asker.sid;   // 👆 POKE: 그 층을 누르면 이 말풍선 강조(터미널 버튼이 없는 브라우저도) sty(askb, "width", "290px");
@@ -7288,7 +7335,7 @@ C.registerMode({
         <h4 style="margin-top:8px">${X("모두 ○○로 고정", "Everyone is a …")}</h4><div class="chips"><button class="chip fx2 ${cfg.fixed ? "" : "on"}" type="button" data-act="fixed" data-id="">🎲 ${X("랜덤 (기본)", "Random")}</button>${SP.map(id => lk(id) ? `<button class="chip fx2 lock" type="button" disabled aria-disabled="true" title="${esc(aName(id) + " · " + lockT)}" aria-label="${esc(aName(id) + " · " + lockT)}">🔒</button>` : `<button class="chip fx2 ${cfg.fixed === id ? "on" : ""}" type="button" data-act="fixed" data-id="${id}" title="${esc(aName(id))}">${EMO[id]}</button>`).join("")}</div>
         <h4 style="margin-top:8px">🏢 ${X("보이는 직원 층 수", "Staff floors shown")}</h4><div class="chips">${Array.from({ length: FLOORS_MAX - FLOORS_MIN + 1 }, (_, i) => FLOORS_MIN + i).map(k => `<button class="chip fx2 ${maxF() === k ? "on" : ""}" type="button" data-act="floorscfg" data-id="${k}" title="${esc(X(`직원 층을 ${k}개까지 보여요 · 세션이 더 많으면 질문·일하는 순으로 앞에서부터 · 미니 보기는 다시 열면 반영`, `Show up to ${k} staff floors · extra sessions are cut by priority · mini view updates when reopened`))}">${k}${k === MAXF ? X(" (기본)", " (default)") : ""}</button>`).join("")}</div>
         <h4 style="margin-top:8px">💰 ${X("직원 용돈", "Staff allowance")}</h4><div class="chips">${[[0, X("끄기 (기본)", "Off (default)"), X("직원은 돈을 쓰지 않아요", "Staff never spend")], [1, X("🪙 짠돌이", "🪙 Thrifty"), X("하루 용돈 = 오늘 번 돈의 5%", "Daily allowance = 5% of today's earnings")], [2, X("💵 보통", "💵 Normal"), X("하루 용돈 = 오늘 번 돈의 10%", "Daily allowance = 10% of today's earnings")]].map(([v, t, d]) => `<button class="chip fx2 ${allowLv() === v ? "on" : ""}" type="button" data-act="allowcfg" data-id="${v}" title="${esc(d + (v ? X(` (최대 ${ALLOW.CAP} · 오늘 ${ALLOW.MIN_AT} 넘게 벌면 최소 ${ALLOW.MIN[v]}) · 아침엔 0이고 일을 마칠수록 생겨요(새벽 4시에 새로) · 쉬는 직원이 로비 자판기에서 음료를 사 마시거나(💰${ALLOW.PRICE.vend}) 일하는 위층 동료에게 한 캔 쏴요(💰${ALLOW.PRICE.toss}) · 자금이 ${ALLOW.FLOOR.toLocaleString("en-US")} 아래로 내려가게는 안 써요`, ` (max ${ALLOW.CAP} · at least ${ALLOW.MIN[v]} once you earn ${ALLOW.MIN_AT} today) · starts at 0 each morning (resets at 4 AM) and grows as work gets done · resting staff buy a drink at the lobby vending machine (💰${ALLOW.PRICE.vend}) or toss a can up to a busy coworker (💰${ALLOW.PRICE.toss}) · never below ${ALLOW.FLOOR.toLocaleString("en-US")} funds`) : ""))}">${t}</button>`).join("")}</div>
-        <h4 style="margin-top:8px">${X("효과", "Effects")}</h4><div class="chips"><button class="chip ${cfg.sound ? "" : "off"}" type="button" data-act="soundcfg">🔊 ${X("타자 소리", "Typing sound")} ${cfg.sound ? "ON" : "OFF"}</button><button class="chip ${cfg.frags ? "" : "off"}" type="button" data-act="fragcfg">{ } ${X("코드 조각", "Code bits")} ${cfg.frags ? "ON" : "OFF"}</button><button class="chip ${cfg.weather ? "" : "off"}" type="button" data-act="wxcfg" title="${esc(X("평소엔 달력 날씨(계절·날짜)예요. 켜면 주간 한도가 60%를 넘을 때 한도가 날씨를 정해요: 60% 구름 · 80% 비 · 90% 눈(옥상에 쌓임). 건물 밖 하늘과 창에만", "Normally the weather follows the calendar (season and date). Turn this on and the weekly limit takes over above 60%: 60% clouds · 80% rain · 90% snow on the roof. Sky and windows only"))}">🌦️ ${X("한도 날씨", "Limit weather")} ${cfg.weather ? "ON" : "OFF"}</button></div></div>
+        <h4 style="margin-top:8px">${X("효과", "Effects")}</h4><div class="chips"><button class="chip ${cfg.sound ? "" : "off"}" type="button" data-act="soundcfg">🔊 ${X("타자 소리", "Typing sound")} ${cfg.sound ? "ON" : "OFF"}</button><button class="chip ${cfg.frags ? "" : "off"}" type="button" data-act="fragcfg">{ } ${X("코드 조각", "Code bits")} ${cfg.frags ? "ON" : "OFF"}</button><button class="chip ${cfg.weather ? "" : "off"}" type="button" data-act="wxcfg" title="${esc(X("평소엔 달력 날씨(계절·날짜)예요. 켜면 주간 한도가 60%를 넘을 때 한도가 날씨를 정해요: 60% 구름 · 80% 비 · 90% 눈(옥상에 쌓임). 건물 밖 하늘과 창에만", "Normally the weather follows the calendar (season and date). Turn this on and the weekly limit takes over above 60%: 60% clouds · 80% rain · 90% snow on the roof. Sky and windows only"))}">🌦️ ${X("한도 날씨", "Limit weather")} ${cfg.weather ? "ON" : "OFF"}</button><button class="chip ${cfg.guard !== false ? "" : "off"}" type="button" data-act="guardcfg" title="${esc(X("직원이 삭제·강제 push·시크릿·민감 파일 같은 위험한 도구를 쓰면 경비견이 사장실로 알리러 와요. 위험한 권한 요청은 무채색 서류로 보여요. 막지는 않고 알리기만 해요", "When a staffer uses a risky tool (delete, force push, secrets, sensitive files) the guard dog runs to the office to tell you, and risky permission requests turn into grey papers. It only tells, never blocks"))}">💂 ${X("위험 알림", "Risk alerts")} ${cfg.guard !== false ? "ON" : "OFF"}</button></div></div>
         <div><h4>🤫 ${X("화면 공유용", "For screen sharing")}</h4><div class="chips"><button class="chip ${cfg.hideText ? "" : "off"}" type="button" data-act="hidetext" title="${esc(X("켜면 회의 보드에 \"🤫 비밀 회의\"와 물결 낙서만 (✓는 그대로) · 층 이름표의 프로젝트도 숨김 · 미니 보기·퇴근 일보 카드도 같이", "Meeting boards show \"🤫 Secret meeting\" and squiggles (✓ stays), floor tags hide project names, mini view and daily report card too"))}">🤫 ${X("프로젝트·작업 문구 숨김", "Hide project & task text")} ${cfg.hideText ? "ON" : "OFF"}</button></div>
         ${drB.can ? `<h4 style="margin-top:8px">📋 ${X("퇴근 일보 · 고급: 퇴근 시각", "Daily report · advanced: clock-out time")}</h4><div class="chips">${[null, "17:00", "18:00", "18:30", "19:00", "20:00", "21:00"].map(t => `<button class="chip fx2 ${(cfg.offAt || null) === t ? "on" : ""}" type="button" data-act="offat" data-id="${t || ""}" title="${esc(t ? X(`${t}이 지나면 사장님이 일보를 들고 알려요(누르면 발표)`, `After ${t} the boss holds up the report (click to present)`) : X("기본: 오후에 45분 동안 조용하면 자동으로 알려요", "Default: notifies after 45 quiet minutes in the afternoon"))}">${t ? "⏰ " + t : X("끄기 (기본: 자동)", "Off (default: auto)")}</button>`).join("")}</div>
         <div class="chips" style="margin-top:6px"><button class="chip ${cfg.cardCheer ? "" : "off"}" type="button" data-act="cardcheer" title="${esc(X("AI가 MCP 보고로 남긴 칭찬 한마디(waitscape_status cheer)를 일보 카드·복사 텍스트의 사장님 말풍선에 넣어요. 공유용이라 기본은 꺼짐 · 🤫 숨김이 켜져 있으면 넣지 않아요", "Put the AI's cheer line (from MCP reports) in the boss bubble of the report card and copied text. Off by default since cards get shared; never with 🤫 on"))}">✍️ ${X("카드에 AI 한마디", "AI cheer on card")} ${cfg.cardCheer ? "ON" : "OFF"}</button></div>` : ""}</div></div>
@@ -7341,6 +7388,7 @@ C.registerMode({
       else if (act === "soundcfg") { cfg.sound = !cfg.sound; saveCfg(); renderHud(); renderDex(); if (cfg.sound) ctx.audio(); }
       else if (act === "floorscfg") { const k = +id; if (!(k >= FLOORS_MIN && k <= FLOORS_MAX)) return; cfg.floors = k === MAXF ? undefined : k; saveCfg(); buildSig = ""; sync(); renderDex(); }
       else if (act === "fragcfg") { cfg.frags = !cfg.frags; saveCfg(); renderDex(); }
+      else if (act === "guardcfg") { cfg.guard = cfg.guard === false; saveCfg(); renderDex(); if (!animOn()) staticDraw(); }
       else if (act === "wxcfg") { cfg.weather = !cfg.weather; saveCfg(); renderDex(); renderHud(); if (!animOn()) staticDraw(); }
       else if (act === "cardcheer") { cfg.cardCheer = !cfg.cardCheer; saveCfg(); renderDex(); }
       else if (act === "hidetext") { cfg.hideText = !cfg.hideText; saveCfg(); renderDex(); if (!animOn()) staticDraw(); }

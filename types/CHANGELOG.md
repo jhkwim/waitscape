@@ -73,6 +73,12 @@
 - `Core.muxName(session)`이 편집기 세션에 "VS Code"·"VS Code Insiders"·"Cursor"·"Windsurf"를 돌려줌(번들 id를 모르면 "")
 - 훅 이벤트(events.jsonl) `term.mux`: 편집기 표시(`TERM_PROGRAM=vscode` 또는 확장 호스트)일 때 `{kind: "vscode", app}`. 읽는 env에 `TERM_PROGRAM`·`VSCODE_CRASH_REPORTER_PROCESS_TYPE`·`__CFBundleIdentifier` 추가(값은 번들 id만 기록)
 
+## 1.11 (예정, 위험 판정 jhkwim/waitscape#263·#267)
+- state: `session.risk?: Risk` (추가만) — 이번 턴에서 마지막으로 위험 판정된 도구 호출 `{lvl: "danger" | "warn", codes, n, ts}`. 분류 코드만 담고 명령·경로·시크릿 원문은 없음. `n === session.tools`면 지금 도구. Claude 훅 세션만
+- `CoreLib.riskOf(s)` · `riskAsk(s)` · `riskText(r, sep?)` (추가만) — 유효한 판정 · 지금 묻는 권한이 그 위험한 도구인가 · 지금 언어 표지 글
+- 위험한 권한 요청의 효과음이 낮은 두 번 오르내림으로 바뀜(코어, 모든 모드)
+- 훅 이벤트(events.jsonl) PreToolUse·PermissionRequest에 `risk: {lvl, codes}` (해당할 때만, `wr-hook`만 — 옛 `hook.py`에는 없음)
+
 ## 1.8 (예정, 관제 인박스 jhkwim/waitscape#126)
 - `CoreLib.inboxQueue(sessions, now, seen?)` · `CoreLib.INBOX_KINDS` (추가만) — 지금 사람 손이 필요한 세션 순서(🔑 권한 → ❓ 질문 → 💤 멈춤 → ✉️ 확인 안 한 완료, 같은 종류는 오래 기다린 순). 추정(`confidence: "guess"`)·idle은 넣지 않음. 외부 모드도 씀
 - `Core.inbox` (@trusted, 코어가 본 항목을 기억): `list()` · `go()`(N) · `skip()`(Shift+N) · `mark(sid)`. 이벤트 `inbox`(목록이 바뀜) · `inbox-go`(N으로 고른 항목 — 모드가 그 직원을 보여 줌)
