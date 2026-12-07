@@ -128,6 +128,7 @@ With several sessions open, Waitscape lines up the sessions that need your hands
 - Questions that wait long get an orange speech-bubble border after 5 minutes and red after 15. The top chip shows the longest wait, like "❓2 · longest 14m".
 - 🧪 Finished work carries that turn's test result: ✓ passed / ✗ failed (from the last run's output and exit code), just 🧪 if a pipe like `| tail` hid the result, nothing if no tests ran. Shown in Up next, Studio's done sign, the inbox tray (red dot = failed) and the done notification (Claude Code only).
 - A 💤 stalled staff member doesn't nap: they sit with eyes open, tapping a frozen monitor (so you can tell them apart from resting staff).
+- ⏳ While a command such as a build or test runs for more than 2 minutes, they stop typing and sip coffee. A box beside them shows the tool and time, like "Bash 3m" (never the command itself).
 
 ## And more
 
