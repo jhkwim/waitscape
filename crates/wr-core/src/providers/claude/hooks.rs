@@ -299,6 +299,7 @@ pub fn new_session(sid: String, ts: f64) -> Session {
         source: None,
         confidence: None,
         ask: None,
+        risk: None,
         test: None,
         provider: None,
         report: None,
@@ -676,6 +677,7 @@ pub fn replay<'a>(events: impl Iterator<Item = &'a Value>, now: f64, tz: Tz) -> 
                     s.tools = 0;
                     s.prompt = getd(e, "text", json!(""));
                     s.activity.clear();
+                    s.risk = None;
                     s.kind = Some(json!("think"));
                     s.kinds.clear();
                     s.trail.clear();
@@ -702,6 +704,13 @@ pub fn replay<'a>(events: impl Iterator<Item = &'a Value>, now: f64, tz: Tz) -> 
                         break 'ev;
                     }
                     s.tools += 1;
+                    // 위험 판정(#263·#267): 훅이 붙인 코드만 옮긴다(lvl·codes 형식이 맞을 때만)
+                    if let Some(r) = get(e, "risk").filter(|r| {
+                        matches!(get(r, "lvl").and_then(|v| v.as_str()), Some("danger" | "warn"))
+                            && get(r, "codes").is_some_and(|c| c.is_array())
+                    }) {
+                        s.risk = Some(json!({"lvl": r["lvl"], "codes": r["codes"], "n": s.tools, "ts": ts}));
+                    }
                     let k = getd(e, "kind", json!("other"));
                     *s.kinds.entry(json_key(&k)).or_insert(0) += 1;
                     let icon = getd(e, "icon", json!("🔧"));
@@ -812,6 +821,30 @@ mod tests {
         assert!(w("a").is_empty() && w("b").is_empty());
         assert_eq!(w("c"), vec![(10.0, 30.0)]);
         assert_eq!((r.sessions["c"].s.status, r.sessions["c"].s.ask), ("working", None));
+    }
+
+    /// #263·#267: 위험 판정은 몇 번째 도구인지와 함께 세션에 남고, 안전한 도구가 와도 유지되며, 새 프롬프트에서 비워진다. 형식이 틀린 risk는 무시
+    #[test]
+    fn risk_carried() {
+        let r1 = json!({"lvl": "danger", "codes": ["del"]});
+        let evs = vec![
+            json!({"ts": 1.0, "sid": "a", "event": "UserPromptSubmit"}),
+            json!({"ts": 2.0, "sid": "a", "event": "PreToolUse", "kind": "bash", "risk": r1}),
+            json!({"ts": 3.0, "sid": "a", "event": "PreToolUse", "kind": "read"}),
+            json!({"ts": 4.0, "sid": "a", "event": "PermissionRequest"}),
+            json!({"ts": 1.0, "sid": "b", "event": "UserPromptSubmit"}),
+            json!({"ts": 2.0, "sid": "b", "event": "PreToolUse", "risk": {"lvl": "boom", "codes": ["del"]}}),
+            json!({"ts": 3.0, "sid": "b", "event": "PreToolUse", "risk": {"lvl": "warn", "codes": "push"}}),
+            json!({"ts": 1.0, "sid": "c", "event": "UserPromptSubmit"}),
+            json!({"ts": 2.0, "sid": "c", "event": "PreToolUse", "risk": {"lvl": "warn", "codes": ["push"]}}),
+            json!({"ts": 5.0, "sid": "c", "event": "UserPromptSubmit"}),
+        ];
+        let r = replay(evs.iter(), 10.0, Tz::Fixed(0));
+        let a = &r.sessions["a"].s;
+        assert_eq!(a.risk, Some(json!({"lvl": "danger", "codes": ["del"], "n": 1, "ts": 2.0})));
+        assert_eq!((a.tools, a.ask), (2, Some("permission")));
+        assert_eq!(r.sessions["b"].s.risk, None);
+        assert_eq!(r.sessions["c"].s.risk, None);
     }
 
     /// #136 질문 구간: 무엇으로 풀렸나·언제 확실해졌나(알림 시각). 상태 판정은 그대로

@@ -70,6 +70,17 @@ export interface Activity {
   text: string;
 }
 
+/** 위험 판정 — 분류 코드만(명령·경로·시크릿 원문 없음). 막지 않고 알리기만 한다 @since 1.11
+ *  danger: "del" 삭제(rm -r/-f·git clean -f·reset --hard·branch -D·find -delete) · "force" 강제 push · "secret" 토큰 모양 시크릿 · "sens" 민감 파일(.env·~/.ssh·*.pem·*.key·.aws/credentials)
+ *  warn: "push" 일반 push · "net" 외부 전송(curl/wget 업로드·| sh·scp/rsync 원격·nc) · "perm" sudo·chmod·chown */
+export interface Risk {
+  lvl: "danger" | "warn";
+  codes: Array<"del" | "force" | "secret" | "sens" | "push" | "net" | "perm">;
+  /** 몇 번째 도구 호출인지(session.tools와 같으면 지금 도구) */
+  n: number;
+  ts: number;
+}
+
 /** 할 일 하나. TodoWrite면 id 없음, TaskCreate/TaskUpdate면 id 있음. "deleted"는 오지 않는다. */
 export interface Todo {
   /** TaskCreate의 작업 id (문자열). TodoWrite 항목에는 없음 */
@@ -163,6 +174,8 @@ export interface Session {
    *  출력 끝부분의 실패·통과 표지 → 오류 표시 → (파이프가 없을 때) 종료 코드 순으로 정한다. 파이프로 종료 코드가 가려지고 표지도 없으면 "ran"(결과 모름).
    *  사용자 거절·권한 차단·도구 오류·백그라운드 실행은 세지 않는다. 명령·출력 원문은 담지 않는다. Claude 트랜스크립트만(MCP 세션은 없음) @since 1.9 */
   test?: "pass" | "fail" | "ran";
+  /** 💂 이번 턴에서 마지막으로 위험 판정된 도구 호출(#263·#267). 새 프롬프트에서 비움. Claude 훅 세션만 @since 1.11 */
+  risk?: Risk;
 
   /** 이 세션을 만든 AI 코딩 도구 id (State.providers[].id). 없으면 "claude" @since 1.1. MCP 세션은 "codex" | "gemini" | "other" */
   provider?: string;

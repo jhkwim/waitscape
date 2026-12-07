@@ -125,6 +125,10 @@ pub struct Session {
     /// @since 1.7 질문 종류 "permission"(권한 승인) | "question"(AI의 질문·계획 승인). `needs_input`일 때만. 없으면 옛 Claude Code(알림 종류 없음)·트랜스크립트·MCP
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ask: Option<&'static str>,
+    /// @since 1.11 이번 턴에서 마지막으로 위험 판정된 도구 호출 `{lvl: "danger"|"warn", codes, n, ts}` (#263·#267).
+    /// 분류 코드만 — 원문 없음. `n`은 그 호출이 몇 번째 도구인지(`tools`와 같으면 지금 도구). 새 프롬프트에서 비움. Claude 훅 세션만
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub risk: Option<Value>,
     /// 🧪 이번 턴의 마지막 테스트 실행 결과 "pass" | "fail" | "ran"(돌렸지만 결과 모름) — 돌리지 않았으면 없음(Claude 트랜스크립트만, #138)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub test: Option<&'static str>,

@@ -21,6 +21,8 @@ mod py;
 mod redact;
 #[path = "../../wr-core/src/report.rs"]
 mod report;
+#[path = "../../wr-core/src/risk.rs"]
+mod risk;
 #[allow(dead_code)] // jump_of(읽을 때 재검증)는 상태 엔진만 쓴다
 #[path = "../../wr-core/src/term.rs"]
 mod term;
@@ -126,6 +128,13 @@ pub fn with_unattended(ev: &mut Value, get: impl Fn(&str) -> Option<String>) {
 
 pub const ATTENDED: &str = "CLAUDE_CODE_SESSION_ATTENDED";
 
+/// 위험 판정(#263·#267): 해당하면 `risk: {lvl, codes}` — 분류 코드만, 원문은 담지 않는다
+fn with_risk(ev: &mut Map<String, Value>, tool: &str, inp: &Value) {
+    if let Some((lvl, codes)) = risk::classify(tool, inp) {
+        ev.insert("risk".into(), json!({"lvl": lvl, "codes": codes}));
+    }
+}
+
 /// 훅 입력 → 이벤트 한 줄 (기록하지 않을 이벤트면 None)
 pub fn summarize(d: &Value, ts: f64) -> Option<Value> {
     if !d.is_object() {
@@ -167,12 +176,14 @@ pub fn summarize(d: &Value, ts: f64) -> Option<Value> {
             ev.insert("icon".into(), json!(icon));
             ev.insert("text".into(), json!(text));
             ev.insert("kind".into(), json!(kind_of(tool)));
+            with_risk(&mut ev, tool, inp);
         }
         "PreToolUse" => {
             let (icon, text) = describe(tool, inp, true);
             ev.insert("icon".into(), json!(icon));
             ev.insert("text".into(), json!(text));
             ev.insert("kind".into(), json!(kind_of(tool)));
+            with_risk(&mut ev, tool, inp);
             // 사람이 답해야 넘어가는 도구(#118): 상태 엔진이 질문으로 본다
             match tool {
                 "AskUserQuestion" => {
@@ -341,6 +352,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// #263: 위험 판정은 코드만 기록하고 시크릿 원문은 줄에 남지 않는다. 해당 없으면 risk 키도 없다
+    #[test]
+    fn risk_codes_only() {
+        let k = ["gh", "p_", "aBcDeFgH12345678"].concat();
+        for ev in ["PreToolUse", "PermissionRequest"] {
+            let d = json!({"session_id": "s", "hook_event_name": ev, "tool_name": "Bash",
+                           "tool_input": {"command": format!("rm -rf build && export T={k}"), "description": "정리"}});
+            let line = String::from_utf8(dumps(&summarize(&d, 0.0).unwrap())).unwrap();
+            assert!(line.contains(r#""risk": {"lvl": "danger", "codes": ["del", "secret"]}"#), "{ev}");
+            assert!(!line.contains(&k) && !line.contains("rm -rf"), "{ev}");
+        }
+        let d = json!({"session_id": "s", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}});
+        assert!(summarize(&d, 0.0).unwrap().get("risk").is_none());
     }
 
     /// #118: 사람 없는 세션 표시는 PermissionRequest에만, ATTENDED=0일 때만, 그 env 하나만 묻는다

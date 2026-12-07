@@ -39,6 +39,7 @@ const Core = window.Core = {
   untilText: L.untilText, clockText: L.clockText, spanText: L.spanText,
   sessionStatus: L.sessionStatus, isActive: L.isActive, stalls: L.stalls, summary: L.summary,
   limitCalc: L.limitCalc, limits: L.limits, limitNote: L.limitNote, inboxQueue: L.inboxQueue, INBOX_KINDS: L.INBOX_KINDS,   // 관제 인박스 순서(#126)
+  riskOf: L.riskOf, riskAsk: L.riskAsk, riskText: L.riskText,   // 💂🚦 위험 판정(#263·#267)
   provider: L.provider, can: L.can, providerBadge: L.providerBadge,
   apiVersion: L.API_VERSION, apiCompat: L.apiCompat,
 };

@@ -170,6 +170,7 @@ cargo build --release -p wr-hook            # 훅 바이너리 (따로 빌드해
       src/modes.rs            모드 패키지 발견·서빙 규칙(/modes, /_modes, CSP) — wr-server와 앱(wrmode:)이 공유
       src/hooks_config.rs     Claude settings.json 훅 설치·제거: 우리 항목만 식별, 백업 + mtime 재확인 + 원자적 쓰기, 멱등
       src/report.rs           MCP 보고 입력 정화(제어·양방향·제로폭 문자 제거 → 마스킹 → 문자 수 절단)·검증·접기 — wr-hook 사이드카·훅 분기와 공유
+      src/risk.rs             위험 판정(#263·#267): 도구 입력 → 단계(danger/warn)·분류 코드만(원문 없음). wr-hook과 공유
       src/term.rs             멀티플렉서 이동 정보(#37·#40): 어댑터 표(Orca·cmux) — 허용 목록 env만 읽기·ID 형식 검증·읽을 때 재검증. wr-hook과 공유
       src/mcp_config.rs       MCP 보고 연결의 순수 변환: `claude mcp add` 인자, 권한 규칙(도구 2개만·넣은 것만 되돌리기), mcpServers 항목(Antigravity)
       src/binswap.rs          실행 파일 교체(Windows: 실행 중인 wr-hook.exe를 비켜 놓기) — 앱이 쓰고 Windows CI에서 테스트

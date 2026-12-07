@@ -100,7 +100,7 @@ function chime(kind) {
   try {
     const ctx = audio();
     if (!ctx) return;   // 첫 클릭 전: 소리 없음
-    const notes = kind === "done" ? [523, 659, 784, 1047] : [880, 660, 880];
+    const notes = kind === "done" ? [523, 659, 784, 1047] : kind === "risk" ? [392, 294, 392, 294] : [880, 660, 880];   // risk: 🚦 위험한 권한 요청(#267) — 낮게 두 번 오르내림
     notes.forEach((f, i) => {
       const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * 0.1;
       o.frequency.value = f; o.type = wave;
@@ -177,7 +177,7 @@ function detect(st) {
         const m = memo.get(s.sid);
         if (m.trim()) { memoReady.add(s.sid); notify(...text("memo", s, m), "memo"); emit("memo-ready", s); }
       } else if (key === "needs_input") {
-        if (!(now() - (lastAsk[s.sid] ?? -Infinity) < INPUT_GAP)) { lastAsk[s.sid] = now(); chime("input"); notify(...text("input", s), "input"); }
+        if (!(now() - (lastAsk[s.sid] ?? -Infinity) < INPUT_GAP)) { lastAsk[s.sid] = now(); chime(L.riskAsk(s) ? "risk" : "input"); notify(...text("input", s), "input"); }
         emit("input", s);
       }
     }
@@ -987,7 +987,7 @@ const Core = window.Core = {
   hash: L.hash, pick: L.pick, esc: L.esc, fmt: L.fmt, fmtTok: L.fmtTok, dur: L.dur, hms: L.hms,
   untilText: L.untilText, clockText: L.clockText, spanText: L.spanText,
   sessionStatus: L.sessionStatus, isActive: L.isActive, stalls: L.stalls, summary: L.summary,
-  limitCalc: L.limitCalc, limits: L.limits, limitNote: L.limitNote, inboxQueue: L.inboxQueue, INBOX_KINDS: L.INBOX_KINDS,
+  limitCalc: L.limitCalc, limits: L.limits, limitNote: L.limitNote, inboxQueue: L.inboxQueue, INBOX_KINDS: L.INBOX_KINDS, riskOf: L.riskOf, riskAsk: L.riskAsk, riskText: L.riskText,
   inbox: { list: inboxList, go: inboxGo, skip: inboxSkip, mark: inboxMark },   // 관제 인박스(본 항목 기억 포함) — 순서만 필요하면 inboxQueue
   filterSessions: L.filterSessions, isLive: L.isLive,
   provider: L.provider, can: L.can, providerBadge: L.providerBadge, muxName: L.muxName,
