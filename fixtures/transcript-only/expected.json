@@ -341,6 +341,79 @@
    "listed": true,
    "source": "transcript",
    "project": "demo"
+  },
+  "to-future-lines": {
+   "status": "done",
+   "since": 1792519110,
+   "started": null,
+   "confidence": "sure",
+   "run": 30,
+   "tools": 1,
+   "prompt": "오타 고쳐줘",
+   "tokens": {
+    "new": 500,
+    "cached": 0,
+    "out": 30,
+    "total": 530
+   },
+   "listed": true,
+   "source": "transcript",
+   "project": "demo"
+  },
+  "to-future-blocks": {
+   "status": "working",
+   "since": 1792519160,
+   "started": 1792519160,
+   "confidence": "sure",
+   "health": null,
+   "tools": 1,
+   "tokens": {
+    "new": 1000,
+    "cached": 0,
+    "out": 20,
+    "total": 1020
+   },
+   "activity": [
+    {
+     "ts": 1792519180,
+     "icon": "📖",
+     "text": "app.py 읽는 중"
+    }
+   ],
+   "listed": true,
+   "source": "transcript",
+   "project": "demo"
+  },
+  "to-odd-shapes": {
+   "status": "done",
+   "since": 1792519160,
+   "started": null,
+   "confidence": "sure",
+   "tools": 1,
+   "prompt": "테스트 돌려줘",
+   "listed": true,
+   "source": "transcript",
+   "project": "demo"
+  },
+  "to-api-error": {
+   "status": "done",
+   "since": 1792519130,
+   "started": null,
+   "confidence": "sure",
+   "prompt": "빌드 고쳐줘",
+   "listed": true,
+   "source": "transcript",
+   "project": "demo"
+  },
+  "to-perm-mode": {
+   "status": "working",
+   "since": 1792519190,
+   "started": 1792519190,
+   "confidence": "sure",
+   "prompt": "전부 정리해줘",
+   "listed": true,
+   "source": "transcript",
+   "project": "demo"
   }
  }
 }

@@ -967,6 +967,55 @@ def build_transcript_only(out):
     x.say(t - 5, "PR 42를 리뷰할게요.")
     x.write(proj)
 
+    # --- 처음 보는 형식(#269): CLI가 새 줄 종류·블록·필드를 보내도 판정이 그대로여야 한다.
+    #     to-api-error(#272)·to-future-lines의 compact_boundary(#273)·to-perm-mode(#275)는 현재 동작을 기록해 둔 출발점
+    def odd(x, ts, typ, **kw):
+        x.n += 1
+        r = {"type": typ, "timestamp": iso(ts), "sessionId": x.sid, "uuid": "%s-u%d" % (x.sid, x.n)}
+        r.update(kw)
+        x.rows.append(r)
+
+    x = new("to-future-lines")
+    x.prompt(t - 120, "오타 고쳐줘")
+    odd(x, t - 115, "system", subtype="compact_boundary", content="Conversation compacted",
+        compactMetadata={"trigger": "auto", "preTokens": 150000})
+    odd(x, t - 112, "attachment", attachment={"type": "future"})
+    odd(x, t - 111, "progress", data={"kind": "tick"})
+    odd(x, t - 110, "future_kind", payload={"a": 1})
+    x.call(t - 100, "d1", "Edit", {"file_path": D + "demo/README.md", "old_string": "a", "new_string": "b"}, dur=0.5)
+    x.say(t - 90, "고쳤어요.", stop="end_turn", usage=(500, 0, 0, 30))
+    x.write(proj)
+
+    x = new("to-future-blocks")
+    x.prompt(t - 40, "구조 설명해줘")
+    x.asst(t - 20, [{"type": "thinking", "thinking": "음", "signature": "s"},
+                    {"type": "redacted_thinking", "data": "xx"},
+                    {"type": "server_tool_use", "id": "sv1", "name": "web_search", "input": {"query": "q"}},
+                    {"type": "future_block", "value": 1},
+                    {"type": "tool_use", "id": "r1", "name": "Read", "input": {"file_path": D + "demo/src/app.py"}}],
+           "tool_use", usage=(1000, 0, 0, 20))
+    x.write(proj)
+
+    x = new("to-odd-shapes")
+    x.prompt(t - 60, "테스트 돌려줘")
+    x.call(t - 50, "o1", "Bash", {"command": "pytest -q", "description": "Run tests"}, dur=2)
+    x.say(t - 40, "통과했어요.", stop="end_turn")
+    odd(x, t - 30, "user", message={"role": "user", "content": None})
+    odd(x, t - 29, "user", message={"role": "user", "content": 42})
+    odd(x, t - 28, "assistant")
+    x.rows.append({"type": "user", "sessionId": x.sid, "message": {"role": "user", "content": "시각 없음"}})
+    x.write(proj)
+
+    x = new("to-api-error")
+    x.prompt(t - 80, "빌드 고쳐줘")
+    r = x.say(t - 70, "API Error: 529 overloaded", stop="stop_sequence")
+    r["isApiErrorMessage"] = True
+    x.write(proj)
+
+    x = new("to-perm-mode")
+    x.prompt(t - 10, "전부 정리해줘", permissionMode="bypassPermissions")
+    x.write(proj)
+
 
 def main():
     for sub in ("input", os.path.join("transcript-only", "input")):

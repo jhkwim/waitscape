@@ -520,10 +520,11 @@ pub fn replay<'a>(events: impl Iterator<Item = &'a Value>, now: f64, tz: Tz) -> 
     let mut last_report: Option<f64> = None;
     let mut spans = Spans::default();
     for e in events {
-        let (Some(sidv), Some(ts)) = (get(e, "sid"), num(get(e, "ts"))) else {
+        // sid가 빈 문자열이 아닌 문자열인 줄만 — 깨진 기록이 유령 세션을 만들지 않게(#269)
+        let (Some(sid), Some(ts)) = (get(e, "sid").and_then(|v| v.as_str()).filter(|s| !s.is_empty()), num(get(e, "ts"))) else {
             continue;
         };
-        let sid = py_str(sidv);
+        let sid = sid.to_string();
         last_event = Some(last_event.map_or(ts, |l: f64| l.max(ts)));
         let ev = get(e, "event").and_then(|v| v.as_str()).unwrap_or("");
         let rep = if ev == "PreToolUse" {
