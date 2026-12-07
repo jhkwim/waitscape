@@ -523,7 +523,7 @@ const isBig = run => (run || 0) >= BIG_DONE_SEC;
 /* 💰 벌이(완료 보상): 완료 +25 · 실행 30초 미만은 +10("ㅇㅋ" 같은 짧은 턴 반복 방지) · 10분↑ +50 · 30분↑ +75 (#114: 예전 75·125 — 오래 걸릴수록 크게 벌면
    "빨리 끝나면 손해"가 되어 완만하게). AI가 "큰 일"이라고 보고(report.big)한 것은 축하 연출만 하고 돈은 더 주지 않음(셀프 채점 방지).
    토큰 절약 +5 · 페이스 준수 1시간 +10은 그대로. 실행 시간을 모르는 완료(run 0)는 기본 +25. 저장된 자금은 건드리지 않음(앞으로 벌 때만 바뀜).
-   대신 사장님이 잘한 일에 준다 — ⚡ 빠른 답장(FAST): 질문에 1분 안에 답해 다시 일하게 하면 +10, 이어지면 콤보마다 +5(최대 +20), 1분 넘게 걸리면 콤보 끊김.
+   대신 사장님이 잘한 일에 준다 — ⚡ 빠른 답장(FAST): ❓ 질문(🔑 권한 승인 제외)에 1분 안에 답해 다시 일하게 하면 +10, 이어지면 콤보마다 +5(최대 +20), 1분 넘게 걸리면 콤보 끊김.
    하루 예상(완료 30번 중 10분↑ 3번, 질문 10번 중 빠른 답 6번): 27 × 25 = 675 + 3 × 50 = 150 → 825, 빠른 답 ≈ +80, 페이스 +40, 절약 +10 ⇒ ≈ 955(예전 ≈ 950과 비슷).
    🎨 소품 값(#197 5단계)은 하루 벌이 기준: 작은 것 0.1~0.2일(120~200) · 중간 0.3~0.5일(300~900) · 큰 것 1~2일(1,200~1,500) · 목표 약 5일(트로피 4,800).
    Lv 잠금은 없음(전부 lv 1 — 모으는 기간은 값이 정함). 값을 올릴 땐 옛 값의 2배 이하(이미 산 것을 반값에 되팔아 이득 없게). 전부 한 번씩 ≈ 15,300 ≈ 16일 */
@@ -537,6 +537,9 @@ const FAST = { SEC: 60, base: 10, step: 5, max: 20 };
 const fastOf = n => Math.min(FAST.max, FAST.base + FAST.step * (Math.max(1, n) - 1));   // 콤보 n번째 빠른 답장 보상(1 → 10, 2 → 15, 3+ → 20)
 /* 질문에 답함 → 보상 판단(순수): 기다린 시간(초)·지금 콤보 → { amt, n }. 1분 넘거나 시각을 모르면 amt 0·콤보 0 */
 const fastReply = (wait, n) => wait >= 0 && wait <= FAST.SEC ? { amt: fastOf((n || 0) + 1), n: (n || 0) + 1 } : { amt: 0, n: 0 };
+/* ⚡ 보상 대상 질문인가(순수, #270): ❓ 질문만. 🔑 권한 승인은 빨리 누를수록 돈을 주면 승인을 서두르게 하므로 빼고(콤보는 그대로 둠),
+   트랜스크립트 추정(confidence guess)도 권한 대기일 가능성이 커서 뺀다. 종류 없는 옛 알림(ask 없음·확실)은 구별할 수 없어 지금처럼 */
+const fastAsk = s => !!s && s.ask !== "permission" && (s.ask === "question" || s.confidence !== "guess");
 /* ✍️ MCP 보고(session.report, @unstable): AI가 waitscape_status·waitscape_board로 직접 쓴 제목·단계·보드·큰 일.
    문자열은 서버가 정화·마스킹·절단한 값 → 화면엔 esc()·textContent로만(링크·마크다운 해석 없음) */
 const repOf = s => { const r = s && s.report; return r && typeof r === "object" ? r : null; };
@@ -7027,7 +7030,7 @@ C.registerMode({
       saveSoon();
     }
 
-    /* ⚡ 빠른 답장(#114): 질문(입력 필요)에 1분 안에 답해 다시 일하게 하면 +10 · 이어지면 콤보(+5씩, 최대 +20). 1분 넘으면 콤보 끊김.
+    /* ⚡ 빠른 답장(#114): ❓ 질문(입력 필요 · 🔑 권한 승인은 제외 #270)에 1분 안에 답해 다시 일하게 하면 +10 · 이어지면 콤보(+5씩, 최대 +20). 1분 넘으면 콤보 끊김.
        질문 하나에 한 번만(sv.paid "q:세션" = 질문 시각 — 새로고침해도 한 번).
        한계: 권한 승인은 훅이 따로 없어 승인한 도구가 끝나고 다음 도구가 시작될 때 재개로 잡힘 → 오래 도는 도구를 승인하면 빨라도 못 받을 수 있음(덜 주는 쪽).
        질문 대기 중 백그라운드 에이전트 결과(Resume)로 재개돼도 구별할 수 없음 */
@@ -7086,7 +7089,7 @@ C.registerMode({
         /* 훅의 추정 권한 요청(confidence guess + ask permission — 아직 확인 전, 보통 몇 초 안에 바로 승인됨)은 세지도 기록하지도 않고, 확실해지면 그때 질문 시각(since)부터 (#118) */
         const guess = raw === "needs_input" && f.s.confidence === "guess" && f.s.ask === "permission", wasGuess = askGuess.has(f.sid);
         if (guess) { askGuess.add(f.sid); if (!wasGuess) askSince.delete(f.sid); } else askGuess.delete(f.sid);
-        if (raw === "needs_input" && !guess && !firstSync && (prev === "working" || wasGuess) && f.s.source !== "mcp" && f.s.since > 0 && !askSince.has(f.sid)) askSince.set(f.sid, f.s.since);
+        if (raw === "needs_input" && !guess && !firstSync && (prev === "working" || wasGuess) && f.s.source !== "mcp" && fastAsk(f.s) && f.s.since > 0 && !askSince.has(f.sid)) askSince.set(f.sid, f.s.since);
         if (!firstSync) {
           if (prev === undefined) pushLog("🚪", X(`${nm} · ${cut(f.s.project, 14)} 출근`, `${nm} · ${cut(f.s.project, 14)} clocked in`));
           else if (prev !== raw && !(wasGuess && raw === "working")) {

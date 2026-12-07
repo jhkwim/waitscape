@@ -4,7 +4,7 @@
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const src = fs.readFileSync(path.join(__dirname, "..", "web/modes/studio/mode.js"), "utf8");
 const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i > 0 && j > i, "구간을 못 찾음: " + a); return src.slice(i, j); };
-const E = new Function(cut("const BIG_DONE_SEC", "/* ✍️ MCP 보고") + "\nreturn { EARN, earnOf, FAST, fastOf, fastReply };")();
+const E = new Function(cut("const BIG_DONE_SEC", "/* ✍️ MCP 보고") + "\nreturn { EARN, earnOf, FAST, fastOf, fastReply, fastAsk };")();
 
 // 완료 보상: 30초 미만 10 · 기본 25 · 10분↑ 50 · 30분↑ 75 · 실행 시간 모르면 25
 const run = r => E.earnOf({ run: r });
@@ -26,6 +26,18 @@ let n = 0; const got = [];
 for (let i = 0; i < 6; i++) { const r = E.fastReply(20, n); n = r.n; got.push(r.amt); }
 assert.deepStrictEqual(got, [10, 15, 20, 20, 20, 20]);
 assert.deepStrictEqual(E.fastReply(20, undefined), { amt: 10, n: 1 });
+
+// ⚡ 보상 대상(#270): ❓ 질문만 · 🔑 권한 승인과 트랜스크립트 추정은 제외 · 종류 없는 확실한 옛 알림은 지금처럼
+assert.strictEqual(E.fastAsk({ ask: "question" }), true);
+assert.strictEqual(E.fastAsk({ ask: "question", confidence: "guess" }), true);
+assert.strictEqual(E.fastAsk({ ask: "permission" }), false);
+assert.strictEqual(E.fastAsk({ ask: "permission", confidence: "sure" }), false);
+assert.strictEqual(E.fastAsk({ confidence: "guess", note: "Bash" }), false);
+assert.strictEqual(E.fastAsk({ confidence: "sure" }), true);
+assert.strictEqual(E.fastAsk({}), true);
+assert.strictEqual(E.fastAsk(null), false);
+// 본체 연결: 대상이 아니면 질문 시각을 적지 않음 → quick이 아무것도 안 함(콤보도 그대로)
+assert.ok(/fastAsk\(f\.s\)[^\n]*askSince\.set\(f\.sid/.test(src), "🔑은 질문 시각을 적지 않음");
 
 // 본체 연결: 질문 → 작업 재개일 때만 quick, 질문 하나에 한 번(sv.paid "q:")
 assert.ok(/prev === "needs_input"[^\n]*if \(raw === "working"\) quick\(/.test(src), "재개 때 quick 호출");
