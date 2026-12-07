@@ -3576,13 +3576,16 @@ function tinyBig(h) {
     const c = G.cat; if (!c) return false;
     const off = hid || !!(h.dr && h.dr()) || !h.guard(), add = guardNew([...cur.values()].map(f => f.s), now, gSeen);
     if (off) { gQ.length = 0; gA = null; }
+    for (const k of gSeen.keys()) if (!cur.has(k)) gSeen.delete(k);   // 떠난 세션 정리
     else for (const it of add) if (!gQ.some(q => q.sid === it.sid)) gQ.push(it);
     if (gA && tc - gA.t0 >= GUARD.SHOW) gA = dev.has("guard") && cur.has(gA.sid) ? Object.assign(gA, { t0: tc }) : null;
-    while (gQ.length && now - gQ[0].r.ts > GUARD.STALE) gQ.shift();   // 오래 기다린 알림은 늦게 알리지 않음
+    while (gQ.length && now - gQ[0].r.ts > GUARD.STALE) gQ.shift();
+    if (gA && now - gA.r.ts > GUARD.STALE && !dev.has("guard")) gA = null;   // 말풍선 때문에 멈춰 있던 알림도 2분 넘으면 버림   // 오래 기다린 알림은 늦게 알리지 않음
     if (!gA && gQ.length && !(h.askSid && h.askSid())) gA = Object.assign(gQ.shift(), { t0: tc });
-    /* 질문 말풍선이 떠 있으면: 그 직원의 알림이면 말풍선(🚦 무채색 서류)이 대신 알리므로 끝내고, 다른 직원 것이면 말풍선이 걷힐 때까지 멈춤(처음부터 다시) */
-    const ak = h.askSid ? h.askSid() : "";
-    if (ak) { if (gA && gA.sid === ak) gA = null; else if (gA) gA.t0 = tc; for (let i = gQ.length - 1; i >= 0; i--) if (gQ[i].sid === ak) gQ.splice(i, 1); }
+    /* 질문 말풍선이 떠 있으면: 말풍선이 바로 그 위험한 도구를 묻는 중이면(🚦 무채색 서류가 대신 알림) 끝내고, 아니면 말풍선이 걷힐 때까지 멈춤(처음부터 다시).
+       같은 직원이라도 다른 도구를 묻는 중이면 앞선 위험(이미 자동 허용된 rm -rf 등)은 말풍선에 안 나오므로 버리지 않는다 */
+    const ak = h.askSid ? h.askSid() : "", akR = ak && cur.has(ak) ? C.riskAsk(cur.get(ak).s) : null, same = it => !!akR && it.sid === ak && it.r.n === akR.n;
+    if (ak) { if (gA && same(gA)) gA = null; else if (gA) gA.t0 = tc; for (let i = gQ.length - 1; i >= 0; i--) if (same(gQ[i])) gQ.splice(i, 1); }
     if (!gA || ak) { sty(c.sign, "display", "none"); sty(c.gd, "display", "none"); return false; }
     const u = tc - gA.t0, run = anim && u < GUARD.RUN, GX = 500, sc = 3;   // 사장실 바닥: 돼지 저금통 오른쪽 · 질문하러 온 직원 자리(엘리베이터 앞) 왼쪽
     const x = run ? lerp(T_.X0, GX, u / GUARD.RUN) : GX, art = run && Math.floor(u * 8) % 2 ? T_.ART.gdDogB : T_.ART.gdDog;
@@ -3594,7 +3597,8 @@ function tinyBig(h) {
     if (c.sign._k !== k) { c.sign._k = k; txt(c.sign.firstChild, "🚨 " + what); txt(c.sign.lastChild, `${where} · ${nth}`); c.sign.title = X("💂 위험 알림 — 막지 않고 알리기만 해요", "💂 Risk alert — it only tells, never blocks"); }
     const pawX = xl + 13.5 * sc, pawY = top + 17 * sc;   // 오른손(앞발)에 든 막대 끝
     sty(c.sign, "display", "block"); sty(c.sign, "left", Math.round(pawX + (anim && !run ? Math.round(Math.sin(u * 5) * 2) : 0)) + "px"); const stick = Math.round(pawY - top + 4); if (c.sign._st !== stick) { c.sign._st = stick; c.sign.style.setProperty("--stick", stick + "px"); }   // 막대: 손에서 머리 위까지
-    sty(c.sign, "top", Math.round(top - 4 - c.sign.offsetHeight) + "px");
+    if (c.sign._hk !== k) { c.sign._hk = k; c.sign._h = c.sign.offsetHeight; }   // 글이 바뀔 때만 높이를 잼(매 프레임 레이아웃 강제 방지)
+    sty(c.sign, "top", Math.round(top - 4 - c.sign._h) + "px");
     return true;
   };
   function frame(T, tc, anim) {

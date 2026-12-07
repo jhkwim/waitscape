@@ -231,8 +231,8 @@ const muxName = s => { const m = s && s.jump && s.jump.mux; return !m ? "" : m.k
 /* ---------- 💂🚦 위험 판정 (#263·#267, state session.risk @since 1.11) ----------
    훅이 원래 명령으로 판정한 분류 코드만 온다(원문 없음). danger = del·force·secret·sens, warn = push·net·perm.
    riskAsk: 지금 묻는 권한(needs_input + ask permission)이 바로 그 위험한 도구(risk.n === tools)인가 → risk, 아니면 null */
-const RISK_CODES = { del: ["🗑️", "삭제 명령", "Delete"], force: ["⏩", "강제 push", "Force push"], secret: ["🔐", "시크릿 노출", "Secret in input"], sens: ["🗝️", "민감 파일", "Sensitive file"],
-  push: ["⬆️", "push", "Push"], net: ["📡", "외부 전송", "Sends data out"], perm: ["🛡️", "권한 변경", "Permission change"] };
+const RISK_CODES = Object.assign(Object.create(null), { del: ["🗑️", "삭제 명령", "Delete"], force: ["⏩", "강제 push", "Force push"], secret: ["🔐", "시크릿 노출", "Secret in input"], sens: ["🗝️", "민감 파일", "Sensitive file"],
+  push: ["⬆️", "push", "Push"], net: ["📡", "외부 전송", "Sends data out"], perm: ["🛡️", "권한 변경", "Permission change"] });   // 프로토타입 없음: "constructor" 같은 코드는 모르는 코드
 const riskOf = s => { const r = s && s.risk; return r && (r.lvl === "danger" || r.lvl === "warn") && Array.isArray(r.codes) && r.codes.some(c => RISK_CODES[c]) ? r : null; };
 const riskAsk = s => { const r = riskOf(s); return r && s.status === "needs_input" && s.ask === "permission" && r.n === s.tools ? r : null; };
 /* "🗑️ 삭제 명령 · 🔐 시크릿 노출" — 아는 코드만, 지금 언어로 */

@@ -37,12 +37,12 @@ fn maybe_secret(s: &str) -> bool {
     s.len() >= 3
 }
 
-/// 토큰 모양 시크릿(sk-ant·gh?_·AKIA·xox·JWT·Bearer/Basic)이 들어 있나 — 위험 판정용(#263).
+/// 토큰 모양 시크릿(sk-ant·gh?_·AKIA·xox·JWT)이 들어 있나 — 위험 판정용(#263). Bearer/Basic은 산문 오탐("Basic configuration")이 많아 risk.rs가 Authorization 문맥에서만 본다.
 /// `key=값` 패턴은 코드(`password: string` 같은 타입 선언)에서 오탐이 많아 보지 않는다.
 pub fn has_token(s: &str) -> bool {
     maybe_secret(s) && {
         let p = pats();
-        p.secret.is_match(s) || p.bearer.is_match(s)
+        p.secret.is_match(s)
     }
 }
 

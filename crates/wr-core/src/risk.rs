@@ -27,10 +27,15 @@ struct Pats {
     net: Regex,
     perm: Regex,
     sens: Regex,
+    auth: Regex,
 }
 
 /// 한 명령 안(`;`·`&`·`|`·줄바꿈을 넘지 않음)
 const SEG: &str = r"[^;&|\n]*?";
+/// git 하위 명령 앞(`git -c a=b`·`git -C dir`·`git --no-pager` 다음 바로 하위 명령) — `git stash push` 같은 남의 하위 명령은 빼려고
+const GIT: &str = r"\bgit(?:\s+-[cC]\s+\S+|\s+-\S+)*\s+";
+/// 명령 첫머리(`git rm`·`docker rm` 같은 하위 명령은 빼려고)
+const HEAD: &str = r"(?:^|[;&|(\n]|\b(?:sudo|xargs|then|do|exec)\s)\s*";
 
 fn pats() -> &'static Pats {
     static P: OnceLock<Pats> = OnceLock::new();
@@ -39,17 +44,21 @@ fn pats() -> &'static Pats {
         Pats {
             quoted: r(r#"'[^']*'|"(?:[^"\\]|\\.)*""#),
             del: r(&format!(
-                r"\brm\s+(?:{SEG}\s)?(?:-[a-zA-Z]*[rRf][a-zA-Z]*|--recursive|--force)\b|\bgit\b{SEG}\s(?:clean{SEG}\s-[a-zA-Z]*f|reset{SEG}\s--hard\b|branch{SEG}\s-D\b)|\bfind\b{SEG}\s-delete\b"
+                r"{HEAD}rm\s+(?:{SEG}\s)?(?:-[a-zA-Z]*[rRf][a-zA-Z]*|--recursive|--force)\b|{GIT}(?:clean{SEG}\s(?:-[a-zA-Z]*f|--force\b)|reset{SEG}\s--hard\b|branch{SEG}\s(?:-D\b|--delete\b{SEG}\s(?:--force|-f)\b))|\bfind\b{SEG}\s-delete\b"
             )),
-            force: r(&format!(r"\bgit\b{SEG}\spush\b{SEG}(?:\s--force(?:-with-lease)?\b|\s-[a-zA-Z]*f\b|\s\+\S)")),
-            push: r(&format!(r"\bgit\b{SEG}\spush\b")),
+            // 원격 브랜치를 지우는 push(--delete·-d·:br·--mirror)도 강제 push와 같이 본다
+            force: r(&format!(
+                r"{GIT}push\b{SEG}(?:\s--force(?:-with-lease)?\b|\s-[a-zA-Z]*[fd]\b|\s\+\S|\s:\S|\s--delete\b|\s--mirror\b)"
+            )),
+            push: r(&format!(r"{GIT}push\b")),
             net: r(&format!(
-                r"\b(?:curl|wget)\b{SEG}\s(?:-[a-zA-Z]*[dFT]\b|--data|--form|--upload-file|--post-(?:data|file)|-X\s*(?:POST|PUT|PATCH|DELETE)\b)|\|\s*(?:sudo\s+)?(?:ba|z)?sh\b|\b(?:scp|rsync)\b{SEG}\s[\w.@-]+:|\b(?:nc|ncat|netcat)\s"
+                r"\bcurl\b{SEG}\s(?:-[a-zA-Z]*[dFT]\b|--data|--form|--upload-file|--json\b|(?:-X\s*|--request[\s=]+)(?i:post|put|patch|delete)\b)|\bwget\b{SEG}\s(?:--post-(?:data|file)|--method[\s=]+(?i:post|put|patch|delete)\b)|\|\s*(?:sudo\s+)?(?:ba|z)?sh\b|\b(?:scp|rsync)\b{SEG}\s[\w.@-]+:|\b(?:nc|ncat|netcat)\s"
             )),
             perm: r(r"\b(?:sudo|chmod|chown)\s"),
             sens: r(
-                r"(?:^|[\s/'\x22=:<>])\.env(?:\.([A-Za-z0-9_-]+))?(?:$|[\s'\x22;|&)<>])|\.ssh/|\bid_(?:rsa|ed25519|ecdsa|dsa)\b|\.(?:pem|key)(?:$|[\s'\x22;|&)<>])|\.aws/credentials\b",
+                r"(?i)(?:^|[\s/\\'\x22=:<>])\.env(?:\.([A-Za-z0-9_-]+))?(?:$|[\s'\x22;|&)<>])|\.ssh(?:[/\\]|$|[\s'\x22;|&)<>])|\bid_(?:rsa|ed25519|ecdsa|dsa)\b|\.(?:pem|key)(?:$|[\s'\x22;|&)<>])|\.aws[/\\]credentials\b",
             ),
+            auth: r(r"(?i)\bauthorization\s*[:=]\s*(?:bearer|basic)\s+[\w.~+/=-]{8,}"),
         }
     })
 }
@@ -57,8 +66,12 @@ fn pats() -> &'static Pats {
 /// `.env.example` 같은 견본은 민감 파일이 아니다
 fn sens_hit(s: &str) -> bool {
     pats().sens.captures_iter(s).any(|c| {
-        !c.get(1)
-            .is_some_and(|m| matches!(m.as_str(), "example" | "sample" | "template" | "dist" | "defaults"))
+        !c.get(1).is_some_and(|m| {
+            matches!(
+                m.as_str().to_ascii_lowercase().as_str(),
+                "example" | "sample" | "template" | "dist" | "defaults"
+            )
+        })
     })
 }
 
@@ -78,7 +91,7 @@ pub fn classify(tool: &str, inp: &Value) -> Option<(&'static str, Vec<&'static s
     let mut hit: Vec<&'static str> = vec![];
     let mut all = vec![];
     strings(inp, &mut all);
-    if all.iter().any(|s| has_token(s)) {
+    if all.iter().any(|s| has_token(s) || p.auth.is_match(s)) {
         hit.push("secret");
     }
     match tool {
@@ -153,6 +166,14 @@ mod tests {
             ("git push origin +main", "force"),
             ("git push --force-with-lease", "force"),
             ("ghj git -c a=b push -f origin x", "force"),
+            ("git push origin --delete old", "force"),
+            ("git push origin :old", "force"),
+            ("git push --mirror backup", "force"),
+            ("git clean --force -d", "del"),
+            ("git branch --delete --force old", "del"),
+            ("sudo rm -rf /opt/x", "del"),
+            ("ls ~/.ssh", "sens"),
+            ("cat app/.ENV", "sens"),
             ("cat .env", "sens"),
             ("cat ~/.ssh/id_rsa.pub", "sens"),
             ("cp server.pem /tmp", "sens"),
@@ -178,6 +199,9 @@ mod tests {
             ("rsync -a dist/ host:/srv", "net"),
             ("sudo make install", "perm"),
             ("chmod +x run.sh", "perm"),
+            ("curl --request POST https://x", "net"),
+            ("curl -X post https://x", "net"),
+            ("curl --json @f https://x", "net"),
         ] {
             let r = bash(c).unwrap_or_else(|| panic!("못 잡음: {c}"));
             assert_eq!(r.0, WARN, "{c}");
@@ -208,6 +232,12 @@ mod tests {
             "cat keyboard.txt monkey.json",
             "ls environment/",
             "mv a.pem.txt b",
+            "git rm -r --cached build",
+            "docker rm -f web",
+            "npm rm -f x",
+            "wget -T 5 https://x/f",
+            "git stash push -m wip",
+            "cat .ENV.Example",
         ] {
             assert_eq!(bash(c), None, "{c}");
         }
@@ -247,6 +277,14 @@ mod tests {
         assert_eq!(
             bash("curl -H \"Authorization: Bearer abcdefgh12345678\" https://x"),
             Some((DANGER, vec!["secret"]))
+        );
+        // Bearer/Basic은 Authorization 문맥에서만(산문 오탐 방지)
+        assert_eq!(
+            classify(
+                "Write",
+                &json!({"file_path": "/p/a.md", "content": "Basic configuration is easy; bearer tokenized"})
+            ),
+            None
         );
         // 키 이름만 있는 코드(타입 선언)는 시크릿이 아님
         assert_eq!(

@@ -47,6 +47,7 @@ assert.deepStrictEqual(guardNew(null, 0, new Map()), []);
 
 // 본체 연결: 말풍선은 riskAsk·cfg.guard, 표지판·말풍선 글은 txt·esc로만
 assert.ok(GUARD.STALE > GUARD.FRESH && src.includes("now - gQ[0].r.ts > GUARD.STALE"), "기다린 알림 버림");
+assert.ok(src.includes("same = it => !!akR && it.sid === ak && it.r.n === akR.n"), "말풍선이 바로 그 도구를 물을 때만 넘김");
 assert.ok(src.includes("const rk = cfg.guard !== false && C.riskAsk(s)"), "말풍선 조건");
 assert.ok(src.includes("${esc(C.riskText(rk))}"), "말풍선 글은 esc");
 assert.ok(/txt\(c\.sign\.firstChild, "🚨 " \+ what\)/.test(src), "표지판 글은 txt");
