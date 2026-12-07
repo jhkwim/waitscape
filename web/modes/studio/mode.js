@@ -539,6 +539,9 @@ const fastOf = n => Math.min(FAST.max, FAST.base + FAST.step * (Math.max(1, n) -
 const fastReply = (wait, n) => wait >= 0 && wait <= FAST.SEC ? { amt: fastOf((n || 0) + 1), n: (n || 0) + 1 } : { amt: 0, n: 0 };
 /* ⚡ 보상 대상 질문인가(순수, #270): ❓ 질문만. 🔑 권한 승인은 빨리 누를수록 돈을 주면 승인을 서두르게 하므로 빼고(콤보는 그대로 둠),
    트랜스크립트 추정(confidence guess)도 권한 대기일 가능성이 커서 뺀다. 종류 없는 옛 알림(ask 없음·확실)은 구별할 수 없어 지금처럼 */
+/* ⏳ 명령 기다리는 중(순수, #271): 도구가 2~10분째 도는 중(health slow + tool) → 도구 이름, 아니면 null.
+   AI가 생각하는 게 아니라 명령 결과를 기다리는 것. 10분↑(stall)은 Bash 시간 제한(최대 10분)을 넘긴 것이라 그대로 💤 */
+const waitTool = s => { const h = s && s.health; return h && h.level === "slow" && typeof h.tool === "string" && h.tool ? h.tool : null; };
 const fastAsk = s => !!s && s.ask !== "permission" && (s.ask === "question" || s.confidence !== "guess");
 /* ✍️ MCP 보고(session.report, @unstable): AI가 waitscape_status·waitscape_board로 직접 쓴 제목·단계·보드·큰 일.
    문자열은 서버가 정화·마스킹·절단한 값 → 화면엔 esc()·textContent로만(링크·마크다운 해석 없음) */
@@ -6346,7 +6349,7 @@ C.registerMode({
       if (a.hq && (away || a.lift)) return [a.hq.sofa ? X("소파에서 쉬는 중", "Sofa break") : a.hq.vend ? X("음료 사러", "Drink run") : a.hq.id === "of_coffee" ? X("커피 타임", "Coffee break") : X("물 마시러", "Water break"), STAT_COL.away];
       if (away && k !== "ask") return [X("자리 비움", "Away"), STAT_COL.away];
       if (f.layout === "meet") { const d = f.agAll.filter(x => x.status === "done").length; return [X(`서브 회의 ${d}/${f.agAll.length}`, `Sub meeting ${d}/${f.agAll.length}`), STAT_COL.meet]; }
-      if (k === "work" || k === "agents") return f.s.health && f.s.health.level === "slow" ? [X("생각이 길어요", "Slow…"), STAT_COL.slow] : [X("작업 중", "Working"), STAT_COL.work];
+      if (k === "work" || k === "agents") return waitTool(f.s) ? [X("⏳ 명령 기다리는 중", "⏳ Waiting on command"), STAT_COL.slow] : f.s.health && f.s.health.level === "slow" ? [X("생각이 길어요", "Slow…"), STAT_COL.slow] : [X("작업 중", "Working"), STAT_COL.work];
       if (k === "done") return [X("완료", "Done"), STAT_COL.done];
       return [X("대기", "Idle"), STAT_COL.idle];
     }
@@ -6730,6 +6733,18 @@ C.registerMode({
         const hp = !anim || LIFE.happy(a, T);   // 💗 다 끝내서 ^^ 발그레(정지 그림이면 늘 ^^)
         setP(a, hp ? { view: "front", seated: 1, eyes: "h", mouth: "o", bl: 1 } : life({ view: "front", seated: 1, eyes: ph.blink ? "c" : "o", mouth: "o" })); put(a, F, sx, B - 6 - SEAT_UP, { dy: ph.bob ? -1 : 0 }); tagOn(a, true);
         setScreen("on"); hands(false, 0);
+        return res;
+      }
+      /* ⏳ 명령 기다리는 중(#271): 타자·땀 대신 기다림. 회색 상자에 도구 이름·시간(명령 원문은 보이지 않음) */
+      const wt = waitTool(f.s);
+      if (wt) {
+        const secs = f.s.health.secs + stateAge(), m = Math.max(2, Math.floor(secs / 60));
+        // 눈 감고(^^) 커피 홀짝 — 3초에 한 번 잔을 들어 올림. 화면은 켜진 채(코드 줄 멈춤)
+        setP(a, life({ view: "front", seated: 1, eyes: ph.blink ? "c" : "h", arms: "" })); put(a, F, sx, B - 6 - SEAT_UP, { dy: 0 }); tagOn(a, true);
+        hands(false, 0); setScreen("on");
+        cup(true, "☕"); sty(fl.sweat, "left", (sx + 30) + "px"); sty(fl.sweat, "top", Math.round(B - 6 - SEAT_UP - a.h + 26 + (anim && Math.floor(T / 2) % 3 === 0 ? -4 : 0)) + "px"); sty(fl.sweat, "opacity", "1");
+        html(fl.gb, `<span style="color:${PROV_COLOR[f.pk]}">${esc(aName(f.animal))} · ${esc(f.pname)}</span><br>⏳ ${X("대기", "wait")} ${mmss(secs)}<br>${esc(X(`${cut(wt, 10)} ${m}분째`, `${cut(wt, 10)} ${m}m`))}`); sty(fl.gb, "display", "block");
+        sty(fl.gb, "left", (meet ? sx + 44 : sx - 209) + "px"); if (fl.gb.classList.contains("gl") === meet) fl.gb.classList.toggle("gl", !meet);
         return res;
       }
       /* 작업 중: 타이핑 + 코드 조각 + 소리 */

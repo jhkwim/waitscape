@@ -1,6 +1,6 @@
 /* 화면 검수(visual_review.sh)용 가짜 Tauri 백엔드 — 세션·한도·퇴근 일보 모두 **가짜 데이터**(실제 기기·계정 정보 없음). capture.js가 index.html <head>에 끼운다.
    쿼리: ?mode=studio(모드) · ?five=70(5시간 한도 %, none=한도 없음, 100=정전) · ?rs=2.6(리셋까지 시간) · ?wk=20(주간 %) · ?lang=en
-   ?old=1(세션 시작 70분 앞당김, ?old=N → N분) · ?noask=1(질문 없이 모두 작업) · ?ask2=1(질문 두 명) · ?stall=1(로봇 멈춤 의심)
+   ?old=1(세션 시작 70분 앞당김, ?old=N → N분) · ?noask=1(질문 없이 모두 작업) · ?ask2=1(질문 두 명) · ?stall=1(로봇 멈춤 의심) · ?slowtool=1(로봇 ⏳ 명령 기다리는 중)
    ?tools=N(도구 수 N부터 1초에 1씩) · ?turn=1(30초마다 새 턴) · ?daylog=1(퇴근 일보 fixture) · ?role=widget(미니 보기 창)
    ?idle=N(일하던 두 세션이 N분째 쉼, &done=1이면 완료 뒤 쉼으로 바뀐 세션) · ?wake=S(S초 뒤 다시 일함)
    ?upd=1(새 버전 0.7.0 있음 — 배너·미니 보기 🎁 · [지금 업데이트]는 내려받기 42%에서 멈춤) · ?just=1(방금 이 버전으로 올린 뒤 「올랐어요」 카드)
@@ -61,7 +61,8 @@
       add("5eaa01", "notes", "claude", "done", { started: T0 - 2400, since: T0 - 1800, run: 600, prompt: "회의록 정리", test: "fail" });
       S.find(x => x.sid === "1000e2").test = "pass";   // 🧪 테스트 배지(#138)
     }
-    if (q.has("stall")) S.find(x => x.sid === "4ddee2").health = { level: "stall", secs: 420, tool: "Bash" };   // ?stall=1: 로봇(api-server)이 멈춤 의심
+    if (q.has("stall")) S.find(x => x.sid === "4ddee2").health = { level: "stall", secs: 420, tool: "Bash" };
+    if (q.has("slowtool")) S.find(x => x.sid === "4ddee2").health = { level: "slow", secs: 190, tool: "Bash" };   // ?slowtool=1: 로봇이 Bash 3분째(⏳ #271)   // ?stall=1: 로봇(api-server)이 멈춤 의심
     const five = q.get("five");
     const rs = +(q.get("rs") || 2.6) * 3600;
     return { now, sessions: S, done_today: 3, today_agents: 2, hooks: { installed: true, last_event_age: 3 },
