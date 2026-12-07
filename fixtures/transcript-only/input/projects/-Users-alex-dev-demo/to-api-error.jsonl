@@ -1,0 +1,2 @@
+{"type": "user", "timestamp": "2026-10-20T17:58:40.000Z", "sessionId": "to-api-error", "cwd": "/Users/alex/dev/demo", "uuid": "to-api-error-u1", "isSidechain": false, "message": {"role": "user", "content": "빌드 고쳐줘"}}
+{"type": "assistant", "timestamp": "2026-10-20T17:58:50.000Z", "sessionId": "to-api-error", "cwd": "/Users/alex/dev/demo", "uuid": "to-api-error-u2", "isSidechain": false, "message": {"role": "assistant", "id": "to-api-error-m2", "content": [{"type": "text", "text": "API Error: 529 overloaded"}], "stop_reason": "stop_sequence"}, "isApiErrorMessage": true}

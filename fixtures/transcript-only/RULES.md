@@ -27,6 +27,7 @@ Python 참조 서버에는 이 기능이 없으므로 `fixtures/expected/`(동�
 - 개행으로 끝난 줄만 읽는다. **개행 없는 마지막 줄은 쓰는 중**이므로 다음 읽기로 미룬다(server.py `scan()`과 같음).
 - 파일 크기가 줄면 처음부터 다시 읽는다.
 - `type`이 `user`/`assistant`인 줄만 본다. `isMeta: true` 줄은 무시한다. 메인 파일에서 `isSidechain: true` 줄은 무시한다.
+- 처음 보는 줄 종류(`system`·`attachment` 등), 모르는 내용 블록·필드, `message`가 객체가 아닌 줄, `timestamp`가 없는 줄은 판정에 쓰지 않는다(#269, 표본 `to-future-*`·`to-odd-shapes`).
 - 사용자 줄 분류(텍스트 = string content 또는 text 블록을 이은 것):
 
 | 분류 | 조건 | 효과 |

@@ -1,0 +1,1 @@
+{"type": "user", "timestamp": "2026-10-20T17:59:50.000Z", "sessionId": "to-perm-mode", "cwd": "/Users/alex/dev/demo", "uuid": "to-perm-mode-u1", "isSidechain": false, "message": {"role": "user", "content": "전부 정리해줘"}, "permissionMode": "bypassPermissions"}

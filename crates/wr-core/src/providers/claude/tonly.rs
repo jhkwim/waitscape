@@ -201,13 +201,16 @@ impl TCache {
         if get(d, "isMeta").is_some_and(truthy) || get(d, "isSidechain").is_some_and(truthy) {
             return;
         }
+        // message가 객체가 아닌 줄(처음 보는 형식·깨진 기록)은 판정에 쓰지 않는다(#269) — 끝난 턴이 working으로 되살아나지 않게
+        let Some(m) = get(d, "message").filter(|m| m.is_object()) else {
+            return;
+        };
         self.first_ts.get_or_insert(ts);
         self.last_ts = self.last_ts.max(ts);
         if let Some(c) = get(d, "cwd").filter(|v| truthy(v)) {
             self.cwd = py_str(c);
         }
         let nullv = Value::Null;
-        let m = get(d, "message").filter(|m| m.is_object()).unwrap_or(&nullv);
         if assistant {
             self.flush_cmd();
             for blk in blocks(m) {
